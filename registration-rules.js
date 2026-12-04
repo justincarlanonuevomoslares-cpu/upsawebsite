@@ -8,6 +8,30 @@ export const registrationDivisions = Object.freeze([
   ['masters', 'Masters (40+)']
 ]);
 
+export const registrationRegions = Object.freeze([
+  'National Capital Region',
+  'Cordillera Administrative Region',
+  'Ilocos Region',
+  'Cagayan Valley',
+  'Central Luzon',
+  'CALABARZON',
+  'MIMAROPA',
+  'Bicol Region',
+  'Western Visayas',
+  'Negros Island Region',
+  'Central Visayas',
+  'Eastern Visayas',
+  'Zamboanga Peninsula',
+  'Northern Mindanao',
+  'Davao Region',
+  'SOCCSKSARGEN',
+  'Caraga',
+  'Bangsamoro Autonomous Region in Muslim Mindanao'
+]);
+
+export const isNationalTourEvent = event =>
+  /national(?:\s+surfing)?\s+tour/i.test(`${event?.category || ''} ${event?.name || ''}`);
+
 export const getParticipantAge = (birthDate, today) => {
   if (!birthDate || !today) return null;
   const [birthYear, birthMonth, birthDay] = birthDate.split('-').map(Number);

@@ -1,6 +1,6 @@
 import { supabase } from './supabase/client.js';
 import { processInstagramEmbeds } from './instagram-embeds.js';
-import { getCountryFlag, getCountryName } from './countries.js';
+import { createCountryFlagImage, getCountryName } from './countries.js?v=athlete-nationality-flags-20261205-2';
 
 const siteRoot = new URL('./', import.meta.url);
 const notice = document.querySelector('#member-profile-notice');
@@ -175,7 +175,12 @@ const loadProfile = async () => {
   const nationality = document.querySelector('#member-public-nationality');
   const nationalityName = getCountryName(profile.nationality);
   if (nationalityName) {
-    nationality.textContent = `${getCountryFlag(profile.nationality)} ${nationalityName}`;
+    const nationalityFlag = createCountryFlagImage(profile.nationality);
+    if (nationalityFlag) {
+      nationality.replaceChildren(nationalityFlag, document.createTextNode(` ${nationalityName}`));
+    } else {
+      nationality.textContent = nationalityName;
+    }
     nationality.hidden = false;
   }
   document.querySelector('#member-public-username').textContent = `@${profile.username}`;

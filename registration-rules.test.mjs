@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   getEligibleDivisions,
   getParticipantAge,
+  isNationalTourEvent,
   isEligibleDivision
 } from './registration-rules.js';
 import { isMissingEventRegistrationSchema } from './registration-schema.js';
@@ -33,10 +34,20 @@ test('adult and Masters divisions follow age boundaries', () => {
   assert.equal(isEligibleDivision(40, 'junior_girls'), false);
 });
 
+test('membership is required for National Tour variants only', () => {
+  assert.equal(isNationalTourEvent({ category: 'National Tour' }), true);
+  assert.equal(isNationalTourEvent({ name: '2026 National Surfing Tour' }), true);
+  assert.equal(isNationalTourEvent({ category: 'Regional Championship' }), false);
+});
+
 test('missing registration schema is identified without hiding other database errors', () => {
   assert.equal(isMissingEventRegistrationSchema({
     code: 'PGRST205',
     message: "Could not find the table 'public.event_registrations' in the schema cache"
+  }), true);
+  assert.equal(isMissingEventRegistrationSchema({
+    code: '42703',
+    message: 'column events.entry_fee does not exist'
   }), true);
   assert.equal(isMissingEventRegistrationSchema({
     code: '42501',

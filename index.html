@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=site-account-menu-20261204-1">
+  <link rel="stylesheet" href="styles.css?v=account-menu-polish-20261205-1">
 </head>
 <body>
   <header class="site-header">
@@ -166,7 +166,10 @@
       <label for="home-signin-email">Email</label>
       <input id="home-signin-email" name="email" type="email" autocomplete="email" required>
       <label for="home-signin-password">Password</label>
-      <input id="home-signin-password" name="password" type="password" autocomplete="current-password" required>
+      <div class="member-password-field">
+        <input id="home-signin-password" name="password" type="password" autocomplete="current-password" required>
+        <button class="member-password-toggle" type="button" aria-controls="home-signin-password" aria-label="Show password" aria-pressed="false" data-password-visibility-toggle>Show</button>
+      </div>
       <p class="home-signin-notice" id="home-signin-notice" role="status" aria-live="polite" hidden></p>
       <button type="submit">Sign in <span>↗</span></button>
       <p class="home-signin-links">New to UPSA? <a href="membership/signup.html">Create an account</a><br><a href="membership/signin.html">Forgot your password?</a></p>
@@ -188,6 +191,6 @@
     </div></div>
     <div class="footer-bottom"><span>© 2026 UPSA</span><span>Made for Philippine surfing</span></div>
   </footer>
-  <script src="script.js?v=site-account-menu-20261204-1"></script>
+  <script src="script.js?v=account-menu-polish-20261205-1"></script>
 </body>
 </html>

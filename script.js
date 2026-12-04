@@ -40,8 +40,12 @@ if (!document.querySelector('.floating-partner-link')) {
 }
 
 const loadSignInModule = () => {
-  import(new URL('home-signin.js?v=site-account-menu-20261204-1', siteRoot).href)
+  import(new URL('home-signin.js?v=account-menu-polish-20261205-1', siteRoot).href)
     .catch(error => console.error('Could not load the sign-in dialog.', error));
+  import(new URL('cms-public.js?v=site-content-20261205-2', siteRoot).href)
+    .catch(error => console.error('Could not load public CMS content.', error));
+  import(new URL('ai-assistant/chat.js?v=20261205-1', siteRoot).href)
+    .catch(error => console.error('Could not load the UPSA Assistant.', error));
 };
 
 if (window.UPSA_SUPABASE_CONFIG) {

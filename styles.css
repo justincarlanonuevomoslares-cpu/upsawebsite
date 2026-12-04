@@ -142,16 +142,15 @@ img { display:block; width:100%; }
 .home-signin-trigger[hidden], .site-account-menu[hidden], .site-account-popover[hidden] { display:none; }
 .home-signin-trigger:focus-visible, .floating-partner-link:focus-visible, .home-signin-close:focus-visible { outline:3px solid var(--lime); outline-offset:3px; }
 .site-account-menu { position:relative; margin-left:16px; }
-.site-account-trigger { min-height:48px; padding:4px 8px; display:flex; align-items:center; gap:9px; border:1px solid rgba(255,255,255,.45); color:white; background:rgba(255,255,255,.06); cursor:pointer; }
-.site-account-trigger:hover, .site-account-trigger[aria-expanded="true"] { background:rgba(255,255,255,.16); }
+.site-account-trigger { min-width:190px; min-height:48px; padding:5px 11px; display:flex; align-items:center; gap:10px; border:1px solid rgba(255,255,255,.32); border-radius:7px; color:white; background:rgba(255,255,255,.07); box-shadow:0 5px 16px rgba(0,0,0,.12); cursor:pointer; transition:background .18s ease,border-color .18s ease; }
+.site-account-trigger:hover, .site-account-trigger[aria-expanded="true"] { border-color:rgba(185,209,47,.75); background:rgba(255,255,255,.14); }
 .site-account-trigger:focus-visible, .site-account-popover a:focus-visible, .site-account-popover button:focus-visible { outline:3px solid var(--lime); outline-offset:3px; }
 .site-account-avatar { position:relative; width:38px; height:38px; flex:0 0 38px; display:grid; place-items:center; overflow:hidden; border-radius:50%; color:var(--navy); background:var(--lime); font-size:15px; font-weight:700; }
 .site-account-avatar-image { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 .site-account-status-dot { position:absolute; right:0; bottom:0; width:11px; height:11px; border:2px solid var(--navy); border-radius:50%; background:#63d381; }
-.site-account-name { min-width:0; display:grid; gap:2px; text-align:left; }
-.site-account-name small { color:#d5dfe4; font-size:9px; line-height:1; }
-.site-account-name b { max-width:142px; overflow:hidden; font-family:"Barlow Condensed",sans-serif; font-size:14px; font-weight:600; letter-spacing:.3px; text-overflow:ellipsis; white-space:nowrap; }
-.site-account-chevron { color:var(--lime); font-size:16px; }
+.site-account-name { min-width:0; flex:1; display:grid; gap:3px; text-align:left; }
+.site-account-name small { color:#cbd5da; font-size:9px; line-height:1; letter-spacing:.45px; white-space:nowrap; }
+.site-account-name b { max-width:180px; overflow:hidden; font-family:"Barlow Condensed",sans-serif; font-size:15px; font-weight:600; letter-spacing:.35px; line-height:1.05; text-overflow:ellipsis; white-space:nowrap; }
 .site-account-popover { position:absolute; z-index:30; top:calc(100% + 10px); right:0; width:min(250px,calc(100vw - 32px)); padding:16px; display:grid; gap:10px; border-top:3px solid var(--lime); color:#102c40; background:#f3f1eb; box-shadow:0 18px 40px rgba(0,0,0,.24); }
 .site-account-popover-name { margin:0 0 2px; color:#52646a; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
 .site-account-popover-name b { color:#102c40; }
@@ -253,6 +252,11 @@ img { display:block; width:100%; }
 .member-form h3 { margin:0 0 22px; font-family:"Barlow Condensed"; font-size:32px; text-transform:uppercase; }
 .member-form label, .member-reel-form label { margin:14px 0 7px; display:block; font-size:13px; font-weight:600; }
 .member-form input, .member-form textarea, .member-form select, .member-reel-form input { width:100%; min-height:48px; padding:11px 12px; border:1px solid #b8c2c1; border-radius:0; color:#102c40; background:#fff; font:inherit; }
+.member-form .member-password-field { position:relative; }
+.member-form .member-password-field > input { padding-right:76px; }
+.member-form .member-password-toggle { position:absolute; top:50%; right:8px; min-height:32px; margin:0; padding:6px 8px; display:inline-flex; align-items:center; justify-content:center; gap:0; border:0; color:#143d5a; background:transparent; font:600 12px "DM Sans",sans-serif; transform:translateY(-50%); }
+.member-form .member-password-toggle:hover { color:#102c40; background:transparent; text-decoration:underline; }
+.member-form .member-password-toggle:focus-visible { outline:2px solid #52707b; outline-offset:2px; }
 .member-form textarea { resize:vertical; }
 .member-form button, .member-reel-form button { min-height:48px; margin-top:20px; padding:12px 16px; display:inline-flex; align-items:center; justify-content:space-between; gap:30px; border:1px solid #0d354f; color:white; background:#0d354f; font:600 16px "DM Sans",sans-serif; cursor:pointer; }
 .member-form button:hover, .member-reel-form button:hover { background:#143d5a; }
@@ -283,6 +287,11 @@ img { display:block; width:100%; }
 .member-athlete-claim-status a { color:#143d5a; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
 .member-claim-form { max-width:760px; margin-top:16px; }
 .member-claim-form textarea { width:100%; padding:11px 12px; border:1px solid #b8c2c1; color:#102c40; background:#fff; font:inherit; resize:vertical; }
+.member-identity-choice { display:block; width:min(100%,760px); min-height:46px; margin-top:8px; padding:10px 12px; border:1px solid #b8c2c1; color:#102c40; background:#fff; font:inherit; }
+.member-new-athlete { max-width:760px; margin-top:16px; padding:20px; background:#fff; }
+.member-new-athlete h3 { margin:0 0 8px; color:#17374b; }
+.member-new-athlete p { color:#52646a; line-height:1.55; }
+.member-new-athlete button { margin-top:8px; }
 .member-reels-editor { margin-top:65px; padding-top:45px; border-top:1px solid #c5c8c2; }
 .member-reel-form { max-width:820px; margin-top:25px; }
 .member-reel-form > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; }
@@ -359,6 +368,11 @@ img { display:block; width:100%; }
 .dashboard-nav-item { min-height:44px; padding:9px 12px; display:flex; align-items:center; gap:11px; border:0; border-radius:6px; color:#52646a; background:transparent; font-size:14px; text-align:left; cursor:pointer; }
 .dashboard-nav-item span { width:16px; text-align:center; }
 .dashboard-nav-item.active { color:#17374b; background:#cfd2ff; }
+.dashboard-account-subnav { margin:-2px 0 2px 28px; padding-left:10px; display:grid; gap:2px; border-left:1px solid #dfe4df; }
+.dashboard-account-subnav[hidden] { display:none; }
+.dashboard-account-subnav button { min-height:36px; padding:8px 10px; border:0; border-radius:4px; color:#52646a; background:transparent; font:600 12px "DM Sans",sans-serif; text-align:left; cursor:pointer; }
+.dashboard-account-subnav button:hover, .dashboard-account-subnav button.active { color:#17374b; background:#e9ebff; }
+.dashboard-account-subnav button:focus-visible { outline:3px solid #52707b; outline-offset:2px; }
 .athlete-dashboard-main { grid-column:2; grid-row:2; min-width:0; padding:30px 40px 56px; background:#f4f4f0; }
 .dashboard-view { display:none; }
 .dashboard-view.active { display:block; }
@@ -1194,8 +1208,11 @@ footer div > span:first-child { margin-bottom:10px; color:var(--lime); text-tran
 .athlete-profile-title h1 { margin:10px 0 7px; font-family:"Barlow Condensed",sans-serif; font-size:clamp(48px,7vw,88px); line-height:.88; text-transform:uppercase; }
 .athlete-profile-title > p { margin:0; color:#d5dfe4; font-size:13px; letter-spacing:.4px; }
 .athlete-profile-title > .athlete-member-nationality { margin:6px 0 8px; color:#ffffff; font-size:16px; letter-spacing:0; }
+.athlete-member-nationality .country-flag-image { width:24px; height:16px; margin-right:6px; display:inline-block; object-fit:contain; vertical-align:middle; }
 .athlete-profile-location { margin-top:7px !important; color:#ffffff !important; }
 .athlete-nationality { margin-top:9px; padding:5px 8px; display:inline-block; border:1px solid rgba(185,209,47,.7); color:var(--lime); font-family:"Barlow Condensed",sans-serif; font-size:12px; font-weight:600; letter-spacing:.8px; text-transform:uppercase; }
+.athlete-nationality-flag { min-width:38px; min-height:36px; padding:4px; display:inline-grid; place-items:center; }
+.athlete-nationality-flag .country-flag-image { width:30px; height:20px; object-fit:contain; }
 .athlete-nationality[hidden] { display:none; }
 .athlete-division-tags { margin-top:14px; display:flex; flex-wrap:wrap; gap:7px; }
 .athlete-division-tags span { padding:6px 9px; border:1px solid rgba(255,255,255,.38); color:white; font-family:"Barlow Condensed",sans-serif; font-size:12px; letter-spacing:.6px; text-transform:uppercase; }
@@ -1410,6 +1427,10 @@ footer div > span:first-child { margin-bottom:10px; color:var(--lime); text-tran
 .admin-claim-card > a { display:inline-block; margin:0 0 12px; color:#143d5a; font-size:13px; font-weight:600; text-decoration:underline; text-underline-offset:3px; }
 .admin-claim-card textarea { width:100%; }
 .admin-claim-actions { display:flex; gap:8px; }
+.admin-generated-athlete-ids { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:18px; }
+.admin-generated-athlete-id { min-width:0; padding:18px 20px; border-left:3px solid #17374b; background:#f3f1eb; }
+.admin-generated-athlete-id strong, .admin-generated-athlete-id small { display:block; }
+.admin-generated-athlete-id small { margin-top:5px; color:#65777c; overflow-wrap:anywhere; }
 .admin-status-pill { padding:5px 8px; display:inline-block; color:#334e5b; background:#e0e5e2; font-size:11px; font-weight:700; text-transform:uppercase; }
 .admin-status-pill.pending { color:#765012; background:#f4e7ca; }
 .admin-status-pill.approved { color:#1e5b3e; background:#d8eddf; }
@@ -1435,6 +1456,7 @@ footer div > span:first-child { margin-bottom:10px; color:var(--lime); text-tran
   .admin-dashboard-data-stats, .admin-dashboard-data-grid { grid-template-columns:1fr; }
   .admin-list-filters { grid-template-columns:1fr; }
   .admin-claim-list { grid-template-columns:1fr; }
+  .admin-generated-athlete-ids { grid-template-columns:1fr; }
   .brand { width:180px; }
   .brand img { width:44px; }
   .brand b { font-size:14px; }
@@ -1652,6 +1674,7 @@ footer div > span:first-child { margin-bottom:10px; color:var(--lime); text-tran
 .dashboard-account-panel .member-account-heading p { max-width:760px; }
 .dashboard-account-panel #password-update-form { max-width:540px; }
 .dashboard-account-panel #password-update-form input { min-height:42px; }
+.dashboard-account-panel #account-password-reset { margin-top:12px; }
 .dashboard-account-panel #notification-preferences-form { padding-top:8px; }
 .account-delete-section { margin-top:24px; padding:22px; border:1px solid #e2bbb6; background:#fff8f6; }
 .account-delete-section h3 { margin-top:0; color:#7e2924; font-family:"Barlow Condensed",sans-serif; font-size:27px; text-transform:uppercase; }
@@ -1681,13 +1704,56 @@ footer div > span:first-child { margin-bottom:10px; color:var(--lime); text-tran
 .admin-registration-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .admin-registration-toolbar select { min-height:40px; padding:8px 12px; border:1px solid #b8c2c1; color:#17374b; background:white; font:inherit; }
 .admin-event-form-actions > button[type="submit"] { min-height:40px; padding:10px 16px; border:0; color:white; background:#17374b; font:600 12px "DM Sans",sans-serif; cursor:pointer; }
+.admin-registration-stats { margin:14px 0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.admin-registration-stats article { min-width:0; padding:14px; display:flex; flex-direction:column; gap:8px; background:#f3f1eb; }
+.admin-registration-stats span { color:#52646a; font-size:12px; }
+.admin-registration-stats strong { color:#17374b; font-family:"Barlow Condensed",sans-serif; font-size:26px; }
+.admin-content-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin:24px 0 34px; }
+.admin-content-grid > section { min-width:0; padding:18px; background:#f5f4ef; }
+.admin-content-grid h3 { margin:0 0 16px; color:#17374b; font-family:"Barlow Condensed",sans-serif; font-size:24px; text-transform:uppercase; }
+.admin-content-grid form { display:grid; gap:9px; }
+.admin-content-grid form > label { margin-top:5px; color:#334e5b; font-size:13px; font-weight:600; }
+.admin-content-grid input:not([type="file"]), .admin-content-grid select, .admin-content-grid textarea { width:100%; min-height:42px; padding:10px 12px; border:1px solid #b8c2c1; color:#102c40; background:#fff; font:14px "DM Sans",sans-serif; }
+.admin-content-grid textarea { resize:vertical; }
+.admin-editor-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.admin-editor-toolbar button, .admin-editor-upload { min-height:34px; padding:7px 10px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #b8c2c1; color:#17374b; background:#fff; font:600 12px "DM Sans",sans-serif; cursor:pointer; }
+.admin-editor-upload input { width:1px; height:1px; position:absolute; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+.admin-rich-editor { min-height:220px; padding:14px; border:1px solid #b8c2c1; color:#102c40; background:#fff; font:14px/1.65 "DM Sans",sans-serif; overflow-wrap:anywhere; }
+.admin-rich-editor:focus { outline:2px solid #82951d; outline-offset:1px; }
+.admin-rich-editor img { max-width:100%; height:auto; }
+.admin-editor-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.admin-editor-actions button[type="submit"] { min-height:40px; padding:10px 14px; border:0; color:#fff; background:#17374b; font:600 12px "DM Sans",sans-serif; cursor:pointer; }
+.admin-article-list { display:grid; gap:10px; }
+.admin-article-item { padding:14px; display:flex; align-items:center; justify-content:space-between; gap:16px; background:#f3f1eb; }
+.admin-article-item strong, .admin-article-item small { display:block; }
+.admin-article-item small { margin-top:4px; color:#65777c; }
+.admin-article-item button { min-height:36px; padding:8px 12px; border:1px solid #b8c2c1; color:#17374b; background:white; font:600 12px "DM Sans",sans-serif; cursor:pointer; }
+.admin-content-status { min-height:1.5em; color:#52646a; font-size:13px; }
+.site-page-editorial { max-width:1100px; margin:32px auto; padding:clamp(22px,4vw,48px); color:#17374b; background:#f5f4ef; }
+.site-page-editorial h2 { margin:0 0 18px; font-family:"Barlow Condensed",sans-serif; font-size:clamp(30px,5vw,46px); text-transform:uppercase; }
+.site-page-editorial p, .site-page-editorial li { color:#52646a; font-size:15px; line-height:1.75; }
+.site-page-editorial img { max-width:100%; height:auto; }
+.site-page-editorial a { color:#143d5a; text-decoration:underline; text-underline-offset:3px; }
+.registration-fee-summary { padding:16px; border-left:3px solid #b9d12f; background:#f5f5ee; }
+.registration-fee-summary strong { color:#17374b; font-size:15px; }
+.registration-fee-summary strong span { margin-left:8px; color:#143d5a; font-size:19px; }
+.registration-fee-summary p { margin:6px 0 0; color:#52646a; font-size:12px; line-height:1.55; }
+@media (max-width:760px) {
+  .admin-registration-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .admin-content-grid { grid-template-columns:1fr; }
+}
+@media (max-width:480px) {
+  .admin-article-item { align-items:flex-start; flex-direction:column; }
+}
 @media (max-width:760px) {
   .dashboard-popover { width:min(340px,calc(100vw - 76px)); }
 }
 @media (max-width:600px) {
-  .site-account-trigger { min-height:42px; padding:2px 4px; gap:5px; border-color:transparent; background:transparent; }
-  .site-account-avatar { width:36px; height:36px; flex-basis:36px; }
-  .site-account-name { display:none; }
+  .site-account-trigger { min-width:0; max-width:180px; min-height:42px; padding:2px 6px; gap:7px; border-color:rgba(255,255,255,.24); background:rgba(255,255,255,.04); box-shadow:none; }
+  .site-account-avatar { width:34px; height:34px; flex-basis:34px; }
+  .site-account-name { max-width:112px; }
+  .site-account-name small { display:none; }
+  .site-account-name b { font-size:14px; }
 }
 @media (max-width:700px) {
   .dashboard-quick-updates { grid-template-columns:1fr; }
@@ -1716,6 +1782,9 @@ footer div > span:first-child { margin-bottom:10px; color:var(--lime); text-tran
 .dashboard-nav-item { border-radius:0; color:#d5dfe4; }
 .dashboard-nav-item:hover { color:white; background:rgba(255,255,255,.1); }
 .dashboard-nav-item.active { color:var(--navy); background:var(--lime); font-weight:700; }
+.dashboard-account-subnav { border-left-color:rgba(255,255,255,.2); }
+.dashboard-account-subnav button { color:#d5dfe4; }
+.dashboard-account-subnav button:hover, .dashboard-account-subnav button.active { color:white; background:rgba(255,255,255,.1); }
 .athlete-dashboard-main { padding:clamp(24px,4vw,48px) clamp(22px,5vw,72px) 64px; background:var(--cream); }
 .dashboard-welcome { position:relative; isolation:isolate; min-height:228px; margin-bottom:34px; padding:clamp(28px,4vw,48px); overflow:hidden; border:0; color:white; background:linear-gradient(90deg,rgba(5,27,42,.94),rgba(8,40,59,.5)),url("https://upsa.ph/wp-content/uploads/2024/10/JayrMLBFinalsVictoryLap3-1.jpg") center 35%/cover; }
 .dashboard-welcome::after { position:absolute; z-index:-1; top:-105px; right:-25px; width:330px; height:330px; border:1px solid rgba(203,222,90,.26); border-radius:50%; box-shadow:0 0 0 38px rgba(203,222,90,.04),0 0 0 86px rgba(203,222,90,.025); content:""; }
@@ -1786,6 +1855,9 @@ footer div > span:first-child { margin-bottom:10px; color:var(--lime); text-tran
   .athlete-dashboard-brand svg { width:36px; height:36px; }
   .athlete-dashboard-sidebar { grid-column:1; grid-row:2; position:sticky; top:64px; z-index:40; height:auto; min-width:0; padding:8px; flex-direction:row; overflow:visible; border-right:0; border-bottom:1px solid rgba(255,255,255,.14); }
   .athlete-dashboard-sidebar nav { width:100%; min-width:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+  .dashboard-account-subnav { grid-column:1 / -1; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; padding:6px 0 0; border-top:1px solid rgba(255,255,255,.2); border-left:0; }
+  .dashboard-account-subnav button { min-height:40px; border:1px solid rgba(255,255,255,.16); color:white; font-size:10px; text-align:center; }
+  .dashboard-account-subnav button:hover, .dashboard-account-subnav button.active { border-color:var(--lime); color:var(--navy); background:var(--lime); }
   .dashboard-nav-item { min-width:0; min-height:54px; flex:1 1 0; justify-content:center; flex-direction:column; gap:3px; padding:6px 2px; border:1px solid rgba(255,255,255,.16); color:white; font-size:10px; text-align:center; white-space:normal; }
   .dashboard-nav-item span { width:auto; font-size:13px; }
   .dashboard-nav-item.active { border-color:var(--lime); color:var(--navy); background:var(--lime); }

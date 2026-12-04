@@ -1,4 +1,5 @@
 import { supabase } from './supabase/client.js';
+import { initializePasswordVisibilityToggles } from './password-visibility.js';
 
 const siteRoot = new URL('./', import.meta.url);
 const membershipUrl = new URL('membership/membership.html#membership-account', siteRoot).href;
@@ -16,6 +17,7 @@ const returnToUrl = (() => {
 const formPanel = document.querySelector('#auth-form-panel');
 const setupPanel = document.querySelector('#backend-setup');
 const notice = document.querySelector('#auth-notice');
+initializePasswordVisibilityToggles(document);
 
 const showNotice = (message, kind = 'info') => {
   notice.textContent = message;

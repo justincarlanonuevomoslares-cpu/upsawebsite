@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../styles.css?v=account-menu-polish-20261205-1">
 </head>
 <body class="membership-body">
   <div class="membership-notice">Find your line. Ride with UPSA. Make every wave count. <a href="membership.html">Membership ↗</a></div>
@@ -42,7 +42,10 @@
           <label for="signin-email">Email</label>
           <input id="signin-email" name="email" type="email" autocomplete="email" required>
           <label for="signin-password">Password</label>
-          <input id="signin-password" name="password" type="password" autocomplete="current-password" required>
+          <div class="member-password-field">
+            <input id="signin-password" name="password" type="password" autocomplete="current-password" required>
+            <button class="member-password-toggle" type="button" aria-controls="signin-password" aria-label="Show password" aria-pressed="false" data-password-visibility-toggle>Show</button>
+          </div>
           <button type="submit">Sign in <span>↗</span></button>
           <button class="member-text-button" id="reset-password" type="button">Send password reset email</button>
         </form>
@@ -63,7 +66,7 @@
     <div class="footer-bottom"><span>© 2026 UPSA</span><span>Made for Philippine surfing</span></div>
   </footer>
   <script src="../supabase/config.js"></script>
-  <script type="module" src="../membership-auth.js"></script>
+  <script type="module" src="../membership-auth.js?v=show-password-20261205-1"></script>
   <script src="../script.js"></script>
 </body>
 </html>

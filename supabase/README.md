@@ -12,6 +12,7 @@ The prepared architecture covers:
 - 2022-2026 ranking seasons, divisions, entries, leg points, and source records
 - Future individual competition results
 - Events and news
+- A source-grounded public AI assistant with an optional own-membership-status lookup
 - Athlete achievements and profile claims
 - Admin activity logs
 - Row Level Security
@@ -30,8 +31,16 @@ supabase/
     20261121_004_verified_athlete_profile_sync.sql
     20261121_005_member_profile_images_and_nationality.sql
     20261121_006_admin_membership_management.sql
+    20261125_007_admin_dashboard_data_sync.sql
+    20261203_008_events_notifications_account_security.sql
+    20261205_009_membership_event_stats_content.sql
+    20261205_010_athlete_identity_onboarding.sql
+    20261205_011_numeric_athlete_ids.sql
+    20261205_012_ai_assistant_support.sql
   functions/
     google-membership-sync/
+      index.ts
+    upsa-ai-chat/
       index.ts
   google-apps-script/
     Code.gs
@@ -56,7 +65,7 @@ supabase/
 5. Enable email/password authentication.
 6. Configure a supported local/deployed site URL and email redirect URLs, including `/dashboards/athlete.html` for dashboard password recovery.
 7. Review the migration drafts with the database administrator.
-8. Review and apply the SQL migration files to a staging project in filename order, including migrations 003 through 006.
+8. Review and apply the SQL migration files to a staging project in filename order, including migrations 003 through 012.
 9. Insert or verify the initial admin account and role through a controlled admin process.
 10. Import the historical ranking source records through the repeatable script or a reviewed SQL/ETL process.
 11. Compare imported counts and source hashes with the original JavaScript data.
@@ -70,6 +79,35 @@ The Athlete Dashboard provides profile editing, account security, notification p
 The third migration creates separate `member_profiles` and `member_instagram_reels` tables. New profiles are private by default. Row Level Security allows each signed-in member to edit only their own profile and links. Public visitors can read only profiles marked public and the links attached to those profiles. By itself, this migration does not connect accounts to ranking-derived athlete profiles.
 
 The fourth migration adds profile photo URL fields and verified account-to-athlete links. Members can submit an Athlete ID claim; only an UPSA-reviewed link appears on the public athlete page. The athlete directory and profile pages combine the account's approved public bio, display name, photos, social links, and Instagram embeds with the existing ranking data. The fifth migration adds ISO 3166-1 alpha-2 country/territory codes (plus `XK` for Kosovo) and the public `member-profile-images` Storage bucket. Members can upload JPG, PNG, or WebP profile and cover images up to 5 MB; authenticated writes are restricted to each member's own storage folder. Uploaded image URLs are publicly readable even when the member profile is private, so members should upload only images they are comfortable making public. Rankings, results, and achievements remain sourced from UPSA records and cannot be changed through member accounts. Conflicting or name-only ranking identities must not be linked as `id:<source-id>`.
+
+Migration 010 adds the Athlete Dashboard choice for an existing or new athlete. Existing athletes submit their current Athlete ID for UPSA review; approval is limited to IDs present in synced ranking data, rejects IDs with conflicting names in the same year, and prevents an ID or account from being linked twice. Migration 011 aligns automatically issued IDs with the numeric format used by the rankings, selecting the next available five-digit number above existing IDs. It also converts unused `UPSA-N...` IDs already issued by migration 010 and keeps the account link and event-registration references intact. Administrators can see generated IDs in the **Athlete ID requests** view. To include a new athlete in future rankings, UPSA staff must put that exact ID in the workbook's Athlete ID column before syncing official results. New IDs do not create or alter ranking history by themselves.
+
+## UPSA AI Assistant
+
+The shared public-page loader and Athlete Dashboard can show the UPSA Assistant. It answers from published public rankings, events, CMS news, and reviewed website information. Public database reads use the caller's anon/authenticated Supabase client and remain subject to Row Level Security. The optional membership-status lookup is available only to a signed-in, email-confirmed member and returns only that member's latest application plan, review/payment status, and submission date. It does not expose application contact details, evidence, or payment credentials.
+
+The assistant does not calculate rankings or infer unverified athlete links. Rankings, events, and CMS news must already be synced/published in Supabase; the older static news archive is linked but is not searched by the assistant. Check data freshness in the Admin dashboard before presenting the assistant as a live source of current records.
+
+Chat history is kept in browser memory only and is not written to UPSA's database. Messages are sent to the configured AI provider for processing, so the interface warns visitors not to enter passwords, payment credentials, or sensitive documents. The Edge Function requests `store: false`; provider-side data handling remains subject to the provider's current terms and your account configuration. The service limits requests to 25 per 10 minutes per signed-in user or anonymous client address. Its rate-limit table contains keyed hashes, not chat transcripts or raw client addresses.
+
+### Configure and deploy the UPSA Assistant
+
+1. Review and apply `20261205_012_ai_assistant_support.sql` after migrations 001–011 in staging. Test both membership-status RPC access (confirmed user only) and the service-role-only rate-limit RPC before production.
+2. Set `OPENAI_API_KEY` and `OPENAI_MODEL` as Supabase Function secrets. Use a model enabled for your OpenAI account that supports the Responses API and function calling. Never put the key in `supabase/config.js`, website code, Git, or chat:
+
+   ```sh
+   supabase secrets set OPENAI_API_KEY=YOUR_OPENAI_API_KEY OPENAI_MODEL=YOUR_SUPPORTED_MODEL
+   ```
+
+3. Confirm `supabase/config.toml` has `verify_jwt = false` for `upsa-ai-chat`. This lets anonymous visitors use public help; the function independently validates any supplied Supabase access token before enabling the private own-status tool.
+4. Deploy the function:
+
+   ```sh
+   supabase functions deploy upsa-ai-chat --no-verify-jwt
+   ```
+
+5. Test from the website after confirming the function is configured: ask a general membership question, search an athlete and a published event, request an official ranking, and test the private status lookup with both a confirmed signed-in account and a signed-out browser. Confirm there is no private status in a signed-out response and that missing/unavailable source data is reported rather than guessed.
+6. Monitor Supabase Edge Function logs and OpenAI usage/limits. Never log access tokens or chat content. Do not deploy until the reviewed migration is applied and the required secrets are set.
 
 The sixth migration adds the private membership application inbox and administrator-only review functions. The `admin.html` screen requires a signed-in account whose existing `user_profiles.role` is `admin`. It lists the latest applications and Athlete ID claims, lets admins update application/payment statuses, and approves or rejects Athlete ID claims transactionally. Admin actions are recorded in `admin_activity_logs`. Application payment status is an administrative verification only; the website does not process payments.
 
@@ -120,7 +158,7 @@ select public.bootstrap_initial_admin('replace-with-admin-email@example.com');
 
 Confirm the query returns one user UUID, then sign in at `/admin.html`. This bootstrap function is executable only by the database owner and refuses to run once an active administrator exists. Do not add a role selector to public registration and never put a service-role key or admin password in website code.
 
-Review Athlete ID claims in `/admin.html` after migration 006 is applied and an admin account is configured. Verify the claimant and confirm the Athlete ID maps to one unique `id:<source-id>` profile in `athlete-data.js` before approving. Reject ambiguous IDs or ask for more evidence; do not approve based only on an exact name. The admin review functions update the claim, create the verified link, and write the audit log in one transaction.
+Review Athlete ID claims in `/admin.html` after migrations 007 and 010 are applied, rankings have been synced, and an admin account is configured. Verify the claimant and confirm the Athlete ID maps to one unique `id:<source-id>` profile in `athlete-data.js` before approving. Reject ambiguous IDs or ask for more evidence; do not approve based only on an exact name. The admin review functions update the claim, create the verified link, and write the audit log in one transaction.
 
 Before deploying, review and apply the migrations in order in a staging Supabase project, enable email/password auth, configure the local/deployed site URL and email redirect URLs, and set the project URL and anon/publishable key in `supabase/config.js`. The Membership page explains when configuration is missing. Membership applications and payments remain handled by the existing UPSA registration forms. Serve the site over HTTPS in production.
 
@@ -190,6 +228,8 @@ events/
   <event-uuid>/
 news/
   <article-uuid>/
+site-content-images/
+  <admin-user-uuid>/
 ```
 
 Add file metadata in database tables rather than inferring ownership from filenames. Allow only verified administrator or permitted athlete profile operations to write. Do not copy random surfing stock photography into athlete folders.
@@ -201,6 +241,7 @@ Recommended buckets:
 | `athlete-photos` | Verified public athlete photos | Admin; permitted linked player for their own profile |
 | `member-profile-images` | Public member profile and cover images | Authenticated member in their own user-id folder |
 | `event-images` | Published event images | Admin |
+| `site-content-images` | Public CMS page and article images | Administrator in their own user-id folder |
 
 ## Events, registrations, notifications, and account deletion
 
@@ -208,7 +249,17 @@ Migration `20261203_008_events_notifications_account_security.sql` extends the e
 
 The migration marks existing and future static-list imports as `website_sync`. An event edited or created through the admin event editor is marked `admin`; the old website sync RPC will not overwrite admin-managed event fields. The existing public ranking workbooks and ranking source records are separate from member accounts and remain unchanged.
 
-Event registration is available from `registration.html`. It collects participant details, one event and one division, proof of age, and a signed waiver for participants aged 18 and under. Files are stored in the private `event-registration-documents` bucket; only the owner and administrators can read them. Registrations are submitted only through `register_for_event(...)`: the database derives the user's single verified athlete link and rejects ineligible age/division combinations. Junior surfers may choose Junior Boys/Girls or Open Longboard divisions, but not Open Shortboard; the single Masters division is for ages 40 and above. A unique constraint prevents more than one surfer registration for the same account and event. Member account deletion removes uploaded registration documents and registration records; official ranking and tour history remains in the source dataset.
+Event registration is available from `registration.html`. It collects participant details, region, one event and one division, proof of age, and a signed waiver for participants aged 18 and under. Files are stored in the private `event-registration-documents` bucket; only the owner and administrators can read them. Registrations are submitted only through `register_for_event(...)`: the database derives the user's single verified athlete link, snapshots the admin-set event fee, enforces paid Annual or event-specific One-Time Membership for National Tour events, and rejects ineligible age/division combinations. Annual Membership expires on December 31 of its application year. Junior surfers may choose Junior Boys/Girls or Open Longboard divisions, but not Open Shortboard; the single Masters division is for ages 40 and above. A unique constraint prevents more than one surfer registration for the same account and event. Event payment is recorded manually by an administrator as paid or unpaid; the website does not process payments. Member account deletion removes uploaded registration documents and registration records; official ranking and tour history remains in the source dataset.
+
+Migration 009 adds the per-event entry fee, registration region and fee snapshot, manual registration payment status, and exact-email membership eligibility checks. The admin event view shows athlete and region totals and lets staff update payment status. The membership application review screen assigns One-Time Membership applications to an event; an application must be approved and its payment confirmed before the membership is active.
+
+### Blog and page-content management
+
+Migration 009 also creates `site_page_content` and the public `site-content-images` Storage bucket. From the admin dashboard's **Blogs & page content** view, administrators can publish or edit rich-text articles and editorial content blocks for the public page paths in the selector. Page content is appended without replacing interactive forms, event controls, or live ranking data. Images uploaded through this editor are public; use only images UPSA is authorized to publish. Public rendering sanitizes article and page HTML before inserting it into the site. Blog article content is stored in `news_articles` and published articles appear in the News archive.
+
+Apply migrations 008 through 011 in order in staging before enabling registration, content publishing, or athlete onboarding in production. Sync the official ranking data before administrators approve existing Athlete ID requests.
+
+Existing events have no entry fee until an administrator sets one, and their historical registrations are marked as unpaid with a zero fee snapshot; update historical payment data only after verifying it with UPSA records.
 
 ### Scheduled event notifications
 

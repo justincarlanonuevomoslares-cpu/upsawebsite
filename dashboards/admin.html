@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../styles.css?v=admin-dashboard-20261125-7">
+  <link rel="stylesheet" href="../styles.css?v=admin-dashboard-20261205-3">
 </head>
 <body class="admin-body">
   <header class="admin-dashboard-header">
@@ -39,6 +39,7 @@
             <button type="button" data-admin-view="events" aria-controls="admin-events-panel">Event management</button>
             <button type="button" data-admin-view="applications" aria-controls="admin-applications-panel">Membership applications</button>
             <button type="button" data-admin-view="claims" aria-controls="admin-claims-panel">Athlete ID requests</button>
+            <button type="button" data-admin-view="content" aria-controls="admin-content-panel">Blogs &amp; page content</button>
           </nav>
           <div class="admin-sidebar-tools">
             <span>Data tools</span>
@@ -63,6 +64,9 @@
               <article><span>Awaiting review</span><strong id="admin-pending-count">0</strong></article>
               <article><span>Payment unverified</span><strong id="admin-payment-count">0</strong></article>
               <article><span>Pending Athlete ID claims</span><strong id="admin-claim-count">0</strong></article>
+              <article><span>Active Annual memberships</span><strong id="admin-active-annual-count">0</strong></article>
+              <article><span>Active One-Time memberships</span><strong id="admin-active-one-time-count">0</strong></article>
+              <article><span>No active membership</span><strong id="admin-inactive-membership-count">0</strong></article>
             </div>
             <section class="admin-panel admin-overview-panel">
               <span>Workspace</span>
@@ -119,6 +123,7 @@
                   <div><label for="admin-event-slug">Event URL slug</label><input id="admin-event-slug" name="slug" maxlength="180" pattern="[a-z0-9]+(-[a-z0-9]+)*" required><small>Lowercase letters, numbers, and hyphens.</small></div>
                   <div><label for="admin-event-location">Location</label><input id="admin-event-location" name="location" maxlength="200"></div>
                   <div><label for="admin-event-category">Category</label><input id="admin-event-category" name="category" maxlength="100" placeholder="National Tour"></div>
+                  <div><label for="admin-event-entry-fee">Entry fee (PHP)</label><input id="admin-event-entry-fee" name="entry_fee" type="number" min="0" step="0.01" required></div>
                   <div><label for="admin-event-start">Competition start date</label><input id="admin-event-start" name="start_date" type="date"></div>
                   <div><label for="admin-event-end">Competition end date</label><input id="admin-event-end" name="end_date" type="date"></div>
                   <div><label for="admin-event-opens">Registration opens (Asia/Manila)</label><input id="admin-event-opens" name="registration_opens_at" type="datetime-local"></div>
@@ -133,13 +138,19 @@
               <h3>Events</h3>
               <div class="admin-event-list" id="admin-event-list"></div>
               <h3>Registrations</h3>
+              <div class="admin-registration-stats" aria-label="Event registration totals">
+                <article><span>Athletes</span><strong id="admin-registration-athlete-count">0</strong></article>
+                <article><span>Regions represented</span><strong id="admin-registration-region-count">0</strong></article>
+                <article><span>Paid</span><strong id="admin-registration-paid-count">0</strong></article>
+                <article><span>Unpaid</span><strong id="admin-registration-unpaid-count">0</strong></article>
+              </div>
               <div class="admin-registration-toolbar">
                 <label for="admin-registration-event">Event</label>
                 <select id="admin-registration-event"><option value="">Select an event</option></select>
                 <button class="member-secondary-button" id="admin-export-registrations" type="button" disabled>Export CSV</button>
               </div>
               <div class="admin-table-scroll" tabindex="0" role="region" aria-label="Event registrations table">
-                <table class="admin-table"><thead><tr><th scope="col">Registered</th><th scope="col">Athlete ID</th><th scope="col">Participant &amp; documents</th><th scope="col">Athlete profile</th><th scope="col">Member account</th><th scope="col">Status</th></tr></thead><tbody id="admin-registration-body"></tbody></table>
+                <table class="admin-table"><thead><tr><th scope="col">Registered</th><th scope="col">Athlete ID</th><th scope="col">Participant &amp; documents</th><th scope="col">Region</th><th scope="col">Entry fee</th><th scope="col">Athlete profile</th><th scope="col">Member account</th><th scope="col">Registration &amp; payment</th></tr></thead><tbody id="admin-registration-body"></tbody></table>
               </div>
               <p class="admin-empty-state" id="admin-registration-empty" hidden>No registrations have been recorded for this event.</p>
             </section>
@@ -174,7 +185,7 @@
                       <th scope="col">Submitted</th>
                       <th scope="col">Applicant</th>
                       <th scope="col">Application</th>
-                      <th scope="col">Status &amp; payment</th>
+                      <th scope="col">Status, payment &amp; membership</th>
                       <th scope="col">Form answers</th>
                       <th scope="col">Save review</th>
                     </tr>
@@ -192,11 +203,87 @@
                 <div>
                   <span>Identity review</span>
                   <h2 id="admin-claims-title">Athlete ID requests</h2>
-                  <p>Verify the member and confirm the Athlete ID maps to one unique official profile before approving.</p>
+                  <p>Approve an existing Athlete ID only after checking that it appears in synced rankings, maps to one official profile, and belongs to the requester.</p>
                 </div>
               </div>
               <div class="admin-claim-list" id="admin-claim-list"></div>
               <p class="admin-empty-state" id="admin-claims-empty" hidden>No Athlete ID requests have been submitted.</p>
+              <h3>New Athlete IDs</h3>
+              <p>These IDs are reserved to their member accounts. Add the exact ID to the Athlete ID column when UPSA records future rankings or results.</p>
+              <div class="admin-generated-athlete-ids" id="admin-generated-athlete-ids"></div>
+              <p class="admin-empty-state" id="admin-generated-athlete-ids-empty" hidden>No new Athlete IDs have been issued.</p>
+            </section>
+          </section>
+
+          <section class="admin-view" id="admin-content-panel" data-admin-panel="content" aria-labelledby="admin-content-title" hidden>
+            <section class="admin-panel">
+              <div class="admin-section-heading">
+                <div>
+                  <span>Published immediately</span>
+                  <h2 id="admin-content-title">Blogs and page content</h2>
+                  <p>Edit public articles and add editorial content blocks to public pages. Existing forms, event controls, and live ranking data are preserved.</p>
+                </div>
+                <button class="member-secondary-button" id="admin-refresh-content" type="button">Refresh content</button>
+              </div>
+              <p id="admin-content-status" role="status" aria-live="polite"></p>
+              <div class="admin-content-grid">
+                <section>
+                  <h3>Page content</h3>
+                  <form id="admin-page-content-form">
+                    <label for="admin-content-page">Public page</label>
+                    <select id="admin-content-page" name="page_path" required></select>
+                    <label for="admin-page-editor">Editorial content</label>
+                    <div class="admin-editor-toolbar" role="toolbar" aria-label="Page content formatting">
+                      <button type="button" data-editor-command="bold" data-editor-target="admin-page-editor"><b>B</b></button>
+                      <button type="button" data-editor-command="italic" data-editor-target="admin-page-editor"><i>I</i></button>
+                      <button type="button" data-editor-command="formatBlock" data-editor-value="h2" data-editor-target="admin-page-editor">Heading</button>
+                      <button type="button" data-editor-command="formatBlock" data-editor-value="blockquote" data-editor-target="admin-page-editor">Quote</button>
+                      <button type="button" data-editor-command="insertUnorderedList" data-editor-target="admin-page-editor">Bullets</button>
+                      <button type="button" data-editor-command="createLink" data-editor-target="admin-page-editor">Link</button>
+                      <label class="admin-editor-upload">Insert image<input id="admin-page-image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                    </div>
+                    <div class="admin-rich-editor" id="admin-page-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Page editorial content"></div>
+                    <div class="admin-editor-actions">
+                      <button type="submit">Publish page content</button>
+                      <button class="member-secondary-button" id="admin-page-content-clear" type="button">Clear block</button>
+                    </div>
+                  </form>
+                </section>
+                <section>
+                  <h3>Create or edit a blog post</h3>
+                  <form id="admin-article-form">
+                    <input id="admin-article-id" name="id" type="hidden">
+                    <label for="admin-article-title">Title</label>
+                    <input id="admin-article-title" name="title" maxlength="180" required>
+                    <label for="admin-article-slug">URL slug</label>
+                    <input id="admin-article-slug" name="slug" maxlength="180" pattern="[a-z0-9]+(-[a-z0-9]+)*" required>
+                    <label for="admin-article-category">Category</label>
+                    <input id="admin-article-category" name="category" maxlength="80" required>
+                    <label for="admin-article-summary">Summary</label>
+                    <textarea id="admin-article-summary" name="summary" rows="3" maxlength="500" required></textarea>
+                    <label for="admin-article-cover">Cover image URL</label>
+                    <input id="admin-article-cover" name="featured_image_path" type="url" maxlength="2048">
+                    <label class="admin-editor-upload">Upload cover image<input id="admin-article-cover-upload" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                    <label for="admin-article-editor">Article body</label>
+                    <div class="admin-editor-toolbar" role="toolbar" aria-label="Article formatting">
+                      <button type="button" data-editor-command="bold" data-editor-target="admin-article-editor"><b>B</b></button>
+                      <button type="button" data-editor-command="italic" data-editor-target="admin-article-editor"><i>I</i></button>
+                      <button type="button" data-editor-command="formatBlock" data-editor-value="h2" data-editor-target="admin-article-editor">Heading</button>
+                      <button type="button" data-editor-command="formatBlock" data-editor-value="blockquote" data-editor-target="admin-article-editor">Quote</button>
+                      <button type="button" data-editor-command="insertUnorderedList" data-editor-target="admin-article-editor">Bullets</button>
+                      <button type="button" data-editor-command="createLink" data-editor-target="admin-article-editor">Link</button>
+                      <label class="admin-editor-upload">Insert image<input id="admin-article-image" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                    </div>
+                    <div class="admin-rich-editor" id="admin-article-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Article body"></div>
+                    <div class="admin-editor-actions">
+                      <button type="submit">Publish article</button>
+                      <button class="member-secondary-button" id="admin-article-clear" type="button">New article</button>
+                    </div>
+                  </form>
+                </section>
+              </div>
+              <h3>Published articles</h3>
+              <div class="admin-article-list" id="admin-article-list"></div>
             </section>
           </section>
         </div>
@@ -206,6 +293,6 @@
   <script src="../supabase/config.js"></script>
   <script src="../vendor/xlsx.full.min.js"></script>
   <script src="../rankings-data.js"></script>
-  <script type="module" src="../admin.js?v=admin-dashboard-20261125-9"></script>
+  <script type="module" src="../admin.js?v=admin-dashboard-20261205-4"></script>
 </body>
 </html>

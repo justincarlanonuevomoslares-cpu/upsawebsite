@@ -1,6 +1,6 @@
 import { supabase } from './supabase/client.js';
 import { processInstagramEmbeds } from './instagram-embeds.js';
-import { getCountryFlag, getCountryName } from './countries.js';
+import { createCountryFlagImage, getCountryName } from './countries.js?v=athlete-nationality-flags-20261205-2';
 
 await Promise.all([window.upsaRankingsReady, window.upsaAthleteDataReady]);
 
@@ -189,7 +189,18 @@ if (profileRoot && unavailableRoot) {
 
     if (athleteProfile.nationality) {
       const nationality = document.querySelector('#athlete-nationality');
-      nationality.textContent = athleteProfile.nationality;
+      const nationalityCode = String(athleteProfile.nationality).trim().toUpperCase();
+      const nationalityName = getCountryName(nationalityCode) || nationalityCode;
+      const nationalityFlag = createCountryFlagImage(nationalityCode, `${nationalityName} flag`);
+      if (nationalityFlag) {
+        nationality.replaceChildren(nationalityFlag);
+        nationality.classList.add('athlete-nationality-flag');
+        nationality.setAttribute('role', 'img');
+        nationality.setAttribute('aria-label', `Nationality: ${nationalityName}`);
+        nationality.title = nationalityName;
+      } else {
+        nationality.textContent = athleteProfile.nationality;
+      }
       nationality.hidden = false;
     }
     const locationDetails = [athleteProfile.surfClub, athleteProfile.hometown].filter(Boolean);
@@ -391,7 +402,12 @@ if (profileRoot && unavailableRoot) {
     const memberNationality = document.querySelector('#athlete-member-nationality');
     const nationalityName = getCountryName(profile.nationality);
     if (nationalityName) {
-      memberNationality.textContent = `${getCountryFlag(profile.nationality)} ${nationalityName}`;
+      const nationalityFlag = createCountryFlagImage(profile.nationality);
+      if (nationalityFlag) {
+        memberNationality.replaceChildren(nationalityFlag, document.createTextNode(` ${nationalityName}`));
+      } else {
+        memberNationality.textContent = nationalityName;
+      }
       memberNationality.hidden = false;
     }
     const coverImage = document.querySelector('#athlete-cover-image');

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=account-menu-polish-20261205-1">
 </head>
 <body>
   <header class="site-header inner-header">
@@ -33,7 +33,7 @@
       <section class="registration-setup" id="registration-setup" hidden aria-labelledby="registration-setup-title">
         <span>SETUP REQUIRED</span>
         <h2 id="registration-setup-title">Online registration is not active yet</h2>
-        <p>The registration form is ready, but the Supabase database is missing its event-registration table. Entries cannot be saved until the site administrator applies the event registration database migration.</p>
+        <p>The registration form is ready, but its database setup is incomplete. Entries cannot be saved until the site administrator applies the event-registration and membership migrations.</p>
         <p>After setup, submitted details and age documents are stored privately and available to authorized UPSA administrators.</p>
         <a class="event-auth-signin" href="events.html">Back to events</a>
       </section>
@@ -59,6 +59,29 @@
           <div class="registration-fields">
             <label>Full name <span>*</span><input name="participant_name" type="text" maxlength="160" autocomplete="name" required></label>
             <label class="registration-field-wide">Address <span>*</span><input name="participant_address" type="text" maxlength="500" autocomplete="street-address" required></label>
+            <label>Region <span>*</span>
+              <select name="participant_region" required>
+                <option value="">Select your region</option>
+                <option>National Capital Region</option>
+                <option>Cordillera Administrative Region</option>
+                <option>Ilocos Region</option>
+                <option>Cagayan Valley</option>
+                <option>Central Luzon</option>
+                <option>CALABARZON</option>
+                <option>MIMAROPA</option>
+                <option>Bicol Region</option>
+                <option>Western Visayas</option>
+                <option>Negros Island Region</option>
+                <option>Central Visayas</option>
+                <option>Eastern Visayas</option>
+                <option>Zamboanga Peninsula</option>
+                <option>Northern Mindanao</option>
+                <option>Davao Region</option>
+                <option>SOCCSKSARGEN</option>
+                <option>Caraga</option>
+                <option>Bangsamoro Autonomous Region in Muslim Mindanao</option>
+              </select>
+            </label>
             <label>Home break<input name="participant_home_break" type="text" maxlength="120" autocomplete="off"></label>
             <label>Date of birth <span>*</span><input name="participant_birth_date" id="participant-birth-date" type="date" required></label>
             <p class="registration-age" id="registration-age" aria-live="polite">Age divisions will appear after you enter your date of birth.</p>
@@ -87,13 +110,17 @@
                 <option value="">Select one event</option>
               </select>
             </label>
+            <div class="registration-field-wide registration-fee-summary" aria-live="polite">
+              <strong>Registration total <span id="registration-total">Select an event</span></strong>
+              <p id="registration-membership-status">Membership is required only for National Tour events.</p>
+            </div>
             <label class="registration-field-wide">Division <span>*</span>
               <select name="division" id="registration-division" required disabled>
                 <option value="">Enter date of birth first</option>
               </select>
             </label>
           </div>
-          <p class="registration-rule-note">Surfers aged 18 and under may select Junior Boys, Junior Girls, or an Open Longboard division only. Open Shortboard divisions are not available to junior surfers. Masters is for surfers aged 40 and above.</p>
+          <p class="registration-rule-note">Choose one division per event. MSB and JSB shortboard divisions cannot be entered together. Surfers aged 18 and under may select Junior Boys, Junior Girls, or an Open Longboard division only. Masters is for surfers aged 40 and above.</p>
         </section>
 
         <section class="registration-step">
@@ -131,7 +158,7 @@
   </footer>
 
   <script src="supabase/config.js"></script>
-  <script type="module" src="registration.js"></script>
+  <script type="module" src="registration.js?v=registration-membership-20261205-3"></script>
   <script src="script.js"></script>
 </body>
 </html>

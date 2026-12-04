@@ -1,4 +1,5 @@
 import { supabase } from './supabase/client.js';
+import { initializePasswordVisibilityToggles } from './password-visibility.js';
 
 const siteRoot = new URL('./', import.meta.url);
 let dialog = document.querySelector('#home-signin-dialog');
@@ -18,13 +19,18 @@ if (!dialog) {
       <label for="home-signin-email">Email</label>
       <input id="home-signin-email" name="email" type="email" autocomplete="email" required>
       <label for="home-signin-password">Password</label>
-      <input id="home-signin-password" name="password" type="password" autocomplete="current-password" required>
+      <div class="member-password-field">
+        <input id="home-signin-password" name="password" type="password" autocomplete="current-password" required>
+        <button class="member-password-toggle" type="button" aria-controls="home-signin-password" aria-label="Show password" aria-pressed="false" data-password-visibility-toggle>Show</button>
+      </div>
       <p class="home-signin-notice" id="home-signin-notice" role="status" aria-live="polite" hidden></p>
       <button type="submit">Sign in <span>↗</span></button>
       <p class="home-signin-links">New to UPSA? <a href="${new URL('membership/signup.html', siteRoot).href}">Create an account</a><br><a href="${new URL('membership/signin.html', siteRoot).href}">Forgot your password?</a></p>
     </form>`;
   document.body.append(dialog);
 }
+
+initializePasswordVisibilityToggles(dialog);
 
 const accountMenu = document.createElement('div');
 accountMenu.className = 'site-account-menu';
@@ -36,8 +42,7 @@ accountMenu.innerHTML = `
       <img class="site-account-avatar-image" alt="" hidden>
       <span class="site-account-status-dot" aria-hidden="true"></span>
     </span>
-    <span class="site-account-name"><small>Signed in as</small><b data-site-account-name></b></span>
-    <span class="site-account-chevron" aria-hidden="true">⌄</span>
+    <span class="site-account-name"><small>Signed in as</small><b data-site-account-short-name></b></span>
   </button>
   <div class="site-account-popover" id="site-account-popover" role="group" aria-label="Account options" hidden>
     <p class="site-account-popover-name">Signed in as <b data-site-account-name></b></p>
@@ -51,6 +56,7 @@ if (header && openButton) header.insertBefore(accountMenu, menuButton);
 const accountTrigger = accountMenu.querySelector('.site-account-trigger');
 const accountPopover = accountMenu.querySelector('.site-account-popover');
 const accountNameNodes = accountMenu.querySelectorAll('[data-site-account-name]');
+const accountShortNameNode = accountMenu.querySelector('[data-site-account-short-name]');
 const avatarInitial = accountMenu.querySelector('.site-account-avatar-initial');
 const avatarImage = accountMenu.querySelector('.site-account-avatar-image');
 const accountStatus = accountMenu.querySelector('.site-account-status');
@@ -73,6 +79,7 @@ const setAccountDisplay = (displayName, photoUrl = '') => {
   accountNameNodes.forEach(node => {
     node.textContent = safeName;
   });
+  accountShortNameNode.textContent = safeName.split(/\s+/)[0];
   accountTrigger.setAttribute('aria-label', `Open account menu for ${safeName}`);
   avatarInitial.textContent = safeName.charAt(0).toUpperCase();
   avatarImage.hidden = true;

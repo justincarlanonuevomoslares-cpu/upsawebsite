@@ -23,6 +23,9 @@ const adminDashboardLink = document.querySelector('#admin-dashboard-link');
 const reelForm = document.querySelector('#reel-form');
 const athleteClaimForm = document.querySelector('#athlete-claim-form');
 const athleteLinkStatus = document.querySelector('#athlete-link-status');
+const athleteIdentityChoice = document.querySelector('#athlete-identity-choice');
+const newAthleteOption = document.querySelector('#new-athlete-option');
+const createNewAthleteButton = document.querySelector('#create-new-athlete-id');
 const reelList = document.querySelector('#reel-list');
 const reelEmpty = document.querySelector('#reel-empty');
 const nationalitySelect = profileForm.elements.nationality;
@@ -60,6 +63,9 @@ let verifiedHomebreaks = new Map();
 
 const dashboardNavItems = [...document.querySelectorAll('[data-dashboard-view]')];
 const dashboardPanels = [...document.querySelectorAll('[data-dashboard-panel]')];
+const accountNavItem = dashboardNavItems.find(item => item.dataset.dashboardView === 'account');
+const dashboardAccountSubnav = document.querySelector('#dashboard-account-subnav');
+const dashboardAccountTabItems = [...document.querySelectorAll('[data-dashboard-account-tab]')];
 const accountTabButtons = [...document.querySelectorAll('[data-account-tab]')];
 const accountTabPanels = [...document.querySelectorAll('[data-account-panel]')];
 const notificationPreferencesForm = document.querySelector('#notification-preferences-form');
@@ -196,6 +202,9 @@ const setDashboardView = view => {
   dashboardPanels.forEach(panel => {
     panel.classList.toggle('active', panel.dataset.dashboardPanel === view);
   });
+  const accountViewActive = view === 'account';
+  dashboardAccountSubnav.hidden = !accountViewActive;
+  accountNavItem.setAttribute('aria-expanded', String(accountViewActive));
 };
 
 const setAccountTab = tab => {
@@ -209,6 +218,9 @@ const setAccountTab = tab => {
     const active = panel.dataset.accountPanel === tab;
     panel.classList.toggle('active', active);
     panel.hidden = !active;
+  });
+  dashboardAccountTabItems.forEach(item => {
+    item.classList.toggle('active', item.dataset.dashboardAccountTab === tab);
   });
 };
 
@@ -228,6 +240,13 @@ dashboardNavItems.forEach(item => {
   item.addEventListener('click', () => {
     setDashboardView(item.dataset.dashboardView);
     if (item.dataset.dashboardView === 'account') setAccountTab('account');
+  });
+});
+
+dashboardAccountTabItems.forEach(item => {
+  item.addEventListener('click', () => {
+    setDashboardView('account');
+    setAccountTab(item.dataset.dashboardAccountTab);
   });
 });
 
@@ -487,7 +506,7 @@ const renderDashboardEvent = (event, attending = false) => {
         clickEvent.preventDefault();
         setDashboardView('account');
         setAccountTab('account');
-        document.querySelector('#athlete-id-claim')?.focus();
+        document.querySelector('#athlete-identity-choice')?.focus();
       });
       registration.append(verifyLink);
     }
@@ -536,6 +555,7 @@ const renderDashboardRankingTable = (container, category, emptyMessage, rowLimit
   const headerRow = document.createElement('tr');
   const headers = category.headers || [];
   const indexFor = pattern => headers.findIndex(header => pattern.test(header));
+  const rankIndex = indexFor(/^(?:overall\s+)?rank$/i);
   const idIndex = indexFor(/^(?:athlete|surfer)\s*id$/i);
   const nameIndex = indexFor(/^name$/i);
   const pointsIndex = indexFor(/^(?:total|overall)\s+points/i);
@@ -962,9 +982,17 @@ const renderAthleteLink = (link, claim) => {
   athleteLinkStatus.replaceChildren();
   linkedAthleteProfile = link;
   updatePublicProfileLink(profileForm.elements.username.value);
-  athleteClaimForm.hidden = Boolean(link) || claim?.status === 'pending' || claim?.status === 'approved';
+  const canChooseIdentity = !link && claim?.status !== 'pending' && claim?.status !== 'approved';
+  athleteIdentityChoice.hidden = !canChooseIdentity;
+  athleteIdentityChoice.disabled = !canChooseIdentity;
+  athleteClaimForm.hidden = !canChooseIdentity || athleteIdentityChoice.value !== 'existing';
+  newAthleteOption.hidden = !canChooseIdentity || athleteIdentityChoice.value !== 'new';
 
   if (link) {
+    if (link.identity_type === 'new') {
+      athleteLinkStatus.textContent = `Your new UPSA Athlete ID is ${link.source_athlete_id}. Use this ID for future official ranking and results submissions. Rankings and results will appear after UPSA adds this ID to the official data.`;
+      return;
+    }
     athleteLinkStatus.append(document.createTextNode('Your account is connected to the verified UPSA athlete profile. '));
     const profileUrl = new URL('athlete-profile.html', siteRoot);
     profileUrl.searchParams.set('athlete', link.athlete_profile_key);
@@ -1221,7 +1249,7 @@ const loadAccount = async user => {
         .order('created_at', { ascending: false })
         .limit(1),
       supabase.from('member_athlete_profile_links')
-        .select('source_athlete_id, athlete_profile_key')
+        .select('source_athlete_id, athlete_profile_key, identity_type')
         .eq('member_user_id', user.id)
         .maybeSingle(),
       supabase.rpc('is_admin')
@@ -1526,6 +1554,33 @@ if (!supabase) {
     } catch (error) {
       showNotice(`Could not delete your account: ${getErrorMessage(error)}`, 'error');
       deleteConfirmButton.disabled = deleteConfirmation.value !== 'DELETE';
+    }
+  });
+
+  athleteIdentityChoice.addEventListener('change', () => {
+    athleteClaimForm.hidden = athleteIdentityChoice.value !== 'existing';
+    newAthleteOption.hidden = athleteIdentityChoice.value !== 'new';
+  });
+
+  createNewAthleteButton.addEventListener('click', async () => {
+    createNewAthleteButton.disabled = true;
+    showNotice('Creating your new UPSA Athlete ID…');
+    try {
+      const { data: athleteId, error } = await supabase.rpc('create_my_new_athlete_id');
+      if (error) throw new Error(error.message);
+      if (typeof athleteId !== 'string' || !athleteId) {
+        throw new Error('The server did not return a valid Athlete ID.');
+      }
+      renderAthleteLink({
+        source_athlete_id: athleteId,
+        athlete_profile_key: `id:${athleteId}`,
+        identity_type: 'new'
+      }, null);
+      showNotice(`Your new UPSA Athlete ID is ${athleteId}. Save it for future rankings and results.`, 'success');
+    } catch (error) {
+      showNotice(`Could not create your Athlete ID: ${getErrorMessage(error)}`, 'error');
+    } finally {
+      createNewAthleteButton.disabled = false;
     }
   });
 

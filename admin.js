@@ -1,11 +1,16 @@
 import { supabase } from './supabase/admin-client.js?v=20261125-8';
 import { loadDashboardContent } from './dashboard-data.js';
 import { syncDashboardContent } from './dashboard-sync.js';
+import { getMembershipStatus, countMembershipStatuses } from './membership-rules.js?v=membership-rules-20261205-1';
+import { sanitizeRichContent } from './cms-rich-content.js?v=cms-rich-content-20261205-1';
+import { cmsPublicPages } from './cms-public-pages.js?v=cms-public-pages-20261205-1';
 
+const siteRoot = new URL('./', import.meta.url);
 const dashboard = document.querySelector('#admin-dashboard');
 const notice = document.querySelector('#admin-notice');
 const applicationBody = document.querySelector('#admin-applications-body');
 const claimsList = document.querySelector('#admin-claim-list');
+const generatedAthleteIdsList = document.querySelector('#admin-generated-athlete-ids');
 const applicationFilter = document.querySelector('#application-status-filter');
 const applicationSearch = document.querySelector('#application-search');
 const dashboardDataStatus = document.querySelector('#admin-dashboard-data-status');
@@ -22,11 +27,19 @@ const registrationSelect = document.querySelector('#admin-registration-event');
 const registrationBody = document.querySelector('#admin-registration-body');
 const registrationEmpty = document.querySelector('#admin-registration-empty');
 const exportRegistrationsButton = document.querySelector('#admin-export-registrations');
+const contentStatus = document.querySelector('#admin-content-status');
+const pageContentForm = document.querySelector('#admin-page-content-form');
+const pageContentSelect = document.querySelector('#admin-content-page');
+const pageContentEditor = document.querySelector('#admin-page-editor');
+const articleForm = document.querySelector('#admin-article-form');
+const articleList = document.querySelector('#admin-article-list');
 let applications = [];
 let athleteClaims = [];
 let memberProfiles = new Map();
 let managedEvents = [];
 let currentRegistrations = [];
+let newsArticles = [];
+let currentAdminUser = null;
 
 const getErrorMessage = error => {
   if (error instanceof Error) return error.message;
@@ -111,14 +124,22 @@ const addAnswerDetails = answers => {
   return details;
 };
 
-const saveApplicationReview = async (application, reviewStatus, paymentStatus, notes, button) => {
+const saveApplicationReview = async (
+  application,
+  reviewStatus,
+  paymentStatus,
+  notes,
+  oneTimeEventId,
+  button
+) => {
   button.disabled = true;
   try {
-    const { error } = await supabase.rpc('admin_update_membership_application', {
+    const { error } = await supabase.rpc('admin_update_membership_application_details', {
       target_application_id: application.id,
       new_review_status: reviewStatus,
       new_payment_status: paymentStatus,
-      new_review_notes: notes
+      new_review_notes: notes,
+      new_one_time_event_id: oneTimeEventId || null
     });
     if (error) throw new Error(error.message);
     showNotice('Membership application review saved.', 'success');
@@ -165,6 +186,27 @@ const renderApplication = application => {
   row.append(applicationCell);
 
   const statusCell = document.createElement('td');
+  const membershipStatus = getMembershipStatus(
+    application,
+    application.one_time_event_id
+  );
+  const membershipLabel = document.createElement('strong');
+  membershipLabel.textContent = membershipStatus.type === 'Annual'
+    ? `Active Annual through ${membershipStatus.validUntil}`
+    : membershipStatus.type === 'One-Time'
+      ? 'Active One-Time for selected event'
+      : 'No active membership';
+  const membershipEvent = document.createElement('select');
+  membershipEvent.setAttribute('aria-label', `One-Time Membership event for ${application.applicant_name || 'application'}`);
+  membershipEvent.append(createOption('', 'Select covered event', application.one_time_event_id || ''));
+  managedEvents
+    .filter(event => event.publication_status !== 'archived')
+    .forEach(event => membershipEvent.append(
+      createOption(event.id, event.name, application.one_time_event_id || '')
+    ));
+  const isOneTime = String(application.membership_plan || '').toLowerCase().replace(/[^a-z]/g, '').includes('onetime');
+  membershipEvent.hidden = !isOneTime;
+  statusCell.append(membershipLabel);
   const reviewSelect = document.createElement('select');
   reviewSelect.setAttribute('aria-label', `Review status for ${application.applicant_name || 'application'}`);
   [
@@ -183,7 +225,7 @@ const renderApplication = application => {
     ['rejected', 'Not confirmed'],
     ['not_required', 'Not required']
   ].forEach(([value, label]) => paymentSelect.append(createOption(value, label, application.payment_status)));
-  statusCell.append(reviewSelect, paymentSelect);
+  statusCell.append(reviewSelect, paymentSelect, membershipEvent);
   row.append(statusCell);
 
   const answersCell = document.createElement('td');
@@ -206,6 +248,7 @@ const renderApplication = application => {
     reviewSelect.value,
     paymentSelect.value,
     notes.value.trim(),
+    membershipEvent.value,
     saveButton
   ));
   actionCell.append(notes, saveButton);
@@ -245,6 +288,10 @@ const renderApplications = () => {
   document.querySelector('#admin-payment-count').textContent = String(
     applications.filter(application => application.payment_status === 'unverified').length
   );
+  const membershipCounts = countMembershipStatuses(applications);
+  document.querySelector('#admin-active-annual-count').textContent = String(membershipCounts.annual);
+  document.querySelector('#admin-active-one-time-count').textContent = String(membershipCounts.oneTime);
+  document.querySelector('#admin-inactive-membership-count').textContent = String(membershipCounts.none);
 };
 
 const reviewAthleteClaim = async (claim, decision, notes, button) => {
@@ -331,6 +378,20 @@ const renderClaim = claim => {
     reviewNotes.textContent = `Review note: ${claim.review_notes}`;
     card.append(reviewNotes);
   }
+  return card;
+};
+
+const renderGeneratedAthleteId = link => {
+  const card = document.createElement('article');
+  card.className = 'admin-generated-athlete-id';
+  const profile = memberProfiles.get(link.member_user_id);
+  const athleteId = document.createElement('strong');
+  athleteId.textContent = link.source_athlete_id;
+  const memberName = document.createElement('span');
+  memberName.textContent = profile?.display_name || 'Member account';
+  const issuedDate = document.createElement('small');
+  issuedDate.textContent = `Issued ${formatDate(link.created_at)}`;
+  card.append(athleteId, memberName, issuedDate);
   return card;
 };
 
@@ -462,6 +523,7 @@ const populateAdminEventForm = event => {
   eventForm.elements.slug.value = event.slug;
   eventForm.elements.location.value = event.location || '';
   eventForm.elements.category.value = event.category || '';
+  eventForm.elements.entry_fee.value = event.entry_fee ?? '';
   eventForm.elements.start_date.value = event.start_date || '';
   eventForm.elements.end_date.value = event.end_date || '';
   eventForm.elements.registration_opens_at.value = dateTimeForInput(event.registration_opens_at);
@@ -485,6 +547,7 @@ const renderManagedEvent = event => {
     event.publication_status,
     event.category || 'Uncategorized',
     event.start_date || 'Date not set',
+    event.entry_fee == null ? 'Entry fee not set' : `Entry fee ${new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(event.entry_fee))}`,
     event.registration_opens_at ? `Registration opens ${dateTimeForInput(event.registration_opens_at).replace('T', ' ')}` : 'Registration dates not set'
   ].join(' · ');
   details.append(title, meta);
@@ -536,6 +599,42 @@ const renderManagedEvent = event => {
   return card;
 };
 
+const renderRegistrationStats = () => {
+  const activeRegistrations = currentRegistrations.filter(
+    registration => registration.status === 'registered'
+  );
+  const regions = new Set(activeRegistrations
+    .map(registration => registration.participant_region)
+    .filter(region => region && region !== 'Unspecified'));
+  document.querySelector('#admin-registration-athlete-count').textContent = String(
+    new Set(activeRegistrations.map(registration => registration.source_athlete_id)).size
+  );
+  document.querySelector('#admin-registration-region-count').textContent = String(regions.size);
+  document.querySelector('#admin-registration-paid-count').textContent = String(
+    activeRegistrations.filter(registration => registration.payment_status === 'paid').length
+  );
+  document.querySelector('#admin-registration-unpaid-count').textContent = String(
+    activeRegistrations.filter(registration => registration.payment_status !== 'paid').length
+  );
+};
+
+const saveRegistrationPayment = async (registration, paymentStatus, button, memberNames) => {
+  button.disabled = true;
+  try {
+    const { error } = await supabase.rpc('admin_update_event_registration_payment', {
+      target_registration_id: registration.id,
+      new_payment_status: paymentStatus
+    });
+    if (error) throw new Error(error.message);
+    registration.payment_status = paymentStatus;
+    renderRegistrations(memberNames);
+    setEventStatus('Registration payment status updated.', 'success');
+  } catch (error) {
+    setEventStatus(`Could not update payment status: ${getErrorMessage(error)}`, 'error');
+    button.disabled = false;
+  }
+};
+
 const renderRegistrations = memberNames => {
   registrationBody.replaceChildren();
   currentRegistrations.forEach(registration => {
@@ -551,6 +650,7 @@ const renderRegistrations = memberNames => {
     const participantInfo = document.createElement('p');
     participantInfo.textContent = [
       `Address: ${registration.participant_address}`,
+      `Region: ${registration.participant_region || 'Not recorded'}`,
       `Home break: ${registration.participant_home_break || '—'}`,
       `Date of birth: ${registration.participant_birth_date}`,
       `Gender: ${registration.participant_gender}`,
@@ -589,6 +689,11 @@ const renderRegistrations = memberNames => {
     participantDetails.append(documents);
     participantCell.append(participantDetails);
     row.append(participantCell);
+    row.append(createCell(registration.participant_region || 'Not recorded'));
+    row.append(createCell(new Intl.NumberFormat('en-PH', {
+      style: 'currency',
+      currency: 'PHP'
+    }).format(Number(registration.entry_fee_amount || 0))));
 
     const profileCell = document.createElement('td');
     const profileLink = document.createElement('a');
@@ -602,9 +707,30 @@ const renderRegistrations = memberNames => {
     const memberUserId = document.createElement('td');
     memberUserId.textContent = memberNames?.get(registration.member_user_id) || registration.member_user_id;
     row.append(memberUserId);
-    row.append(createCell(registration.status));
+
+    const paymentCell = document.createElement('td');
+    const registrationStatus = document.createElement('span');
+    registrationStatus.textContent = registration.status;
+    const paymentSelect = document.createElement('select');
+    paymentSelect.setAttribute('aria-label', `Payment status for ${registration.participant_name}`);
+    [
+      ['unpaid', 'Unpaid'],
+      ['paid', 'Paid']
+    ].forEach(([value, label]) => paymentSelect.append(
+      createOption(value, label, registration.payment_status || 'unpaid')
+    ));
+    const paymentButton = document.createElement('button');
+    paymentButton.type = 'button';
+    paymentButton.className = 'admin-save-button';
+    paymentButton.textContent = 'Save payment';
+    paymentButton.addEventListener('click', () =>
+      saveRegistrationPayment(registration, paymentSelect.value, paymentButton, memberNames)
+    );
+    paymentCell.append(registrationStatus, paymentSelect, paymentButton);
+    row.append(paymentCell);
     registrationBody.append(row);
   });
+  renderRegistrationStats();
   registrationEmpty.hidden = currentRegistrations.length > 0;
   registrationEmpty.textContent = currentRegistrations.length
     ? ''
@@ -620,7 +746,7 @@ const loadAdminRegistrations = async eventId => {
   }
   const { data, error } = await supabase
     .from('event_registrations')
-    .select('id, member_user_id, source_athlete_id, athlete_profile_key, participant_name, participant_address, participant_home_break, participant_birth_date, participant_gender, participant_contact_number, participant_email, participant_shirt_size, division, age_proof_path, minor_waiver_path, registered_at, status')
+    .select('id, member_user_id, source_athlete_id, athlete_profile_key, participant_name, participant_address, participant_region, participant_home_break, participant_birth_date, participant_gender, participant_contact_number, participant_email, participant_shirt_size, division, age_proof_path, minor_waiver_path, entry_fee_amount, payment_status, registered_at, status')
     .eq('event_id', eventId)
     .order('registered_at', { ascending: false });
   if (error) throw new Error(`Could not load event registrations: ${error.message}`);
@@ -642,9 +768,9 @@ const loadAdminEvents = async () => {
   const selectedEventId = registrationSelect.value;
   const { data, error } = await supabase
     .from('events')
-    .select('id, name, slug, description, location, start_date, end_date, category, featured_image_path, external_url, publication_status, registration_opens_at, registration_closes_at, source_type')
+    .select('id, name, slug, description, location, start_date, end_date, category, entry_fee, featured_image_path, external_url, publication_status, registration_opens_at, registration_closes_at, source_type')
     .order('updated_at', { ascending: false });
-  if (error) throw new Error(`Could not load events. Apply migration 008 if this is a new database: ${error.message}`);
+  if (error) throw new Error(`Could not load events. Apply migrations 008 and 009 if this is a new database: ${error.message}`);
   managedEvents = data || [];
   eventList.replaceChildren(...managedEvents.map(renderManagedEvent));
   registrationSelect.replaceChildren(new Option('Select an event', ''));
@@ -656,6 +782,7 @@ const loadAdminEvents = async () => {
     currentRegistrations = [];
     renderRegistrations();
   }
+  renderApplications();
   setEventStatus(`${managedEvents.length} events loaded.`, 'success');
 };
 
@@ -664,6 +791,7 @@ const saveAdminEvent = async event => {
   const button = document.querySelector('#admin-event-save');
   const values = eventForm.elements;
   const slug = values.slug.value.trim();
+  const entryFee = Number(values.entry_fee.value);
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
     setEventStatus('Use a lowercase event slug with words separated by hyphens.', 'error');
     return;
@@ -681,6 +809,10 @@ const saveAdminEvent = async event => {
   }
   if (values.start_date.value && values.end_date.value && values.end_date.value < values.start_date.value) {
     setEventStatus('The event end date must be on or after its start date.', 'error');
+    return;
+  }
+  if (!values.entry_fee.value || !Number.isFinite(entryFee) || entryFee < 0) {
+    setEventStatus('Enter a non-negative entry fee in PHP for this event.', 'error');
     return;
   }
 
@@ -702,6 +834,7 @@ const saveAdminEvent = async event => {
     start_date: values.start_date.value || null,
     end_date: values.end_date.value || null,
     category: values.category.value.trim(),
+    entry_fee: entryFee,
     featured_image_path: featuredImage,
     external_url: externalUrl,
     publication_status: values.publication_status.value,
@@ -735,7 +868,7 @@ const exportAdminRegistrations = () => {
   const event = managedEvents.find(item => item.id === registrationSelect.value);
   if (!event || !currentRegistrations.length) return;
   const rows = [
-    ['Event', 'Athlete ID', 'Athlete profile key', 'Member user ID', 'Participant name', 'Address', 'Home break', 'Date of birth', 'Gender', 'Contact number', 'Email', 'Shirt size', 'Division', 'Registered at', 'Status'],
+    ['Event', 'Athlete ID', 'Athlete profile key', 'Member user ID', 'Participant name', 'Address', 'Region', 'Home break', 'Date of birth', 'Gender', 'Contact number', 'Email', 'Shirt size', 'Division', 'Entry fee (PHP)', 'Payment status', 'Registered at', 'Status'],
     ...currentRegistrations.map(registration => [
       event.name,
       registration.source_athlete_id,
@@ -743,6 +876,7 @@ const exportAdminRegistrations = () => {
       registration.member_user_id,
       registration.participant_name,
       registration.participant_address,
+      registration.participant_region,
       registration.participant_home_break,
       registration.participant_birth_date,
       registration.participant_gender,
@@ -750,6 +884,8 @@ const exportAdminRegistrations = () => {
       registration.participant_email,
       registration.participant_shirt_size,
       registration.division,
+      registration.entry_fee_amount,
+      registration.payment_status,
       registration.registered_at,
       registration.status
     ])
@@ -766,26 +902,245 @@ const exportAdminRegistrations = () => {
   URL.revokeObjectURL(url);
 };
 
+const setContentStatus = (message, kind = 'info') => {
+  contentStatus.textContent = message;
+  contentStatus.className = `member-account-notice ${kind}`;
+};
+
+const loadPageContent = async () => {
+  const pagePath = pageContentSelect.value;
+  if (!pagePath) {
+    pageContentEditor.replaceChildren();
+    return;
+  }
+  const { data, error } = await supabase
+    .from('site_page_content')
+    .select('content_html')
+    .eq('page_path', pagePath)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load page content: ${error.message}`);
+  pageContentEditor.innerHTML = sanitizeRichContent(data?.content_html || '');
+};
+
+const renderCmsArticle = article => {
+  const item = document.createElement('article');
+  item.className = 'admin-article-item';
+  const details = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = article.title;
+  const meta = document.createElement('small');
+  meta.textContent = `${article.publication_status} · ${article.category || 'Uncategorized'} · ${article.slug}`;
+  details.append(title, meta);
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.textContent = 'Edit';
+  edit.addEventListener('click', () => {
+    articleForm.elements.id.value = article.id;
+    articleForm.elements.title.value = article.title || '';
+    articleForm.elements.slug.value = article.slug || '';
+    articleForm.elements.category.value = article.category || '';
+    articleForm.elements.summary.value = article.summary || '';
+    articleForm.elements.featured_image_path.value = article.featured_image_path || '';
+    document.querySelector('#admin-article-editor').innerHTML = sanitizeRichContent(article.content || '');
+    document.querySelector('#admin-article-form button[type="submit"]').textContent = 'Update and publish';
+    articleForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  const preview = document.createElement('a');
+  preview.href = new URL(`news.html?story=${encodeURIComponent(article.slug)}`, siteRoot).href;
+  preview.target = '_blank';
+  preview.rel = 'noopener noreferrer';
+  preview.textContent = 'Preview';
+  item.append(details, edit, preview);
+  return item;
+};
+
+const loadCmsArticles = async () => {
+  const { data, error } = await supabase
+    .from('news_articles')
+    .select('id, title, slug, summary, content, featured_image_path, category, author_name, published_at, publication_status, updated_at')
+    .order('updated_at', { ascending: false })
+    .limit(200);
+  if (error) throw new Error(`Could not load blog articles: ${error.message}`);
+  newsArticles = data || [];
+  articleList.replaceChildren(...newsArticles.map(renderCmsArticle));
+};
+
+const loadAdminContent = async () => {
+  contentStatus.textContent = 'Loading page content and articles…';
+  if (!pageContentSelect.options.length) {
+    cmsPublicPages.forEach(([path, label]) => {
+      pageContentSelect.append(createOption(path, `${label} (${path})`, cmsPublicPages[0][0]));
+    });
+  }
+  await Promise.all([loadPageContent(), loadCmsArticles()]);
+  setContentStatus(`${newsArticles.length} blog articles loaded. Page content publishes immediately.`, 'success');
+};
+
+const uploadCmsImage = async file => {
+  if (!file) throw new Error('Choose an image to upload.');
+  const extensions = new Map([
+    ['image/jpeg', 'jpg'],
+    ['image/png', 'png'],
+    ['image/webp', 'webp']
+  ]);
+  const extension = extensions.get(file.type);
+  if (!extension) throw new Error('Images must be JPG, PNG, or WebP.');
+  if (file.size > 8 * 1024 * 1024) throw new Error('Images must be 8 MB or smaller.');
+  const path = `${currentAdminUser.id}/${crypto.randomUUID()}.${extension}`;
+  const { error } = await supabase.storage.from('site-content-images').upload(path, file, {
+    contentType: file.type,
+    upsert: false
+  });
+  if (error) throw new Error(`Could not upload image: ${error.message}`);
+  const { data } = supabase.storage.from('site-content-images').getPublicUrl(path);
+  if (!data?.publicUrl) throw new Error('The image uploaded, but its public URL could not be created.');
+  return data.publicUrl;
+};
+
+const uploadEditorImage = async (input, editor, coverInput = null) => {
+  const file = input.files?.[0];
+  if (!file) return;
+  input.disabled = true;
+  try {
+    const url = await uploadCmsImage(file);
+    if (coverInput) {
+      coverInput.value = url;
+    } else {
+      editor.focus();
+      document.execCommand('insertImage', false, url);
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    setContentStatus('Image uploaded.', 'success');
+  } catch (error) {
+    setContentStatus(getErrorMessage(error), 'error');
+  } finally {
+    input.value = '';
+    input.disabled = false;
+  }
+};
+
+const savePageContent = async event => {
+  event.preventDefault();
+  const pagePath = pageContentSelect.value;
+  if (!pagePath) {
+    setContentStatus('Select a public page first.', 'error');
+    return;
+  }
+  const content = sanitizeRichContent(pageContentEditor.innerHTML);
+  const button = pageContentForm.querySelector('[type="submit"]');
+  button.disabled = true;
+  try {
+    if (!content.trim()) {
+      const { error } = await supabase.from('site_page_content').delete().eq('page_path', pagePath);
+      if (error) throw new Error(error.message);
+      pageContentEditor.replaceChildren();
+      setContentStatus('Page content block cleared.', 'success');
+    } else {
+      const { error } = await supabase.from('site_page_content').upsert({
+        page_path: pagePath,
+        content_html: content,
+        updated_by: currentAdminUser.id
+      }, { onConflict: 'page_path' });
+      if (error) throw new Error(error.message);
+      pageContentEditor.innerHTML = content;
+      setContentStatus('Page content published immediately.', 'success');
+    }
+  } catch (error) {
+    setContentStatus(`Could not publish page content: ${getErrorMessage(error)}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+};
+
+const clearCmsArticleForm = () => {
+  articleForm.reset();
+  articleForm.elements.id.value = '';
+  document.querySelector('#admin-article-editor').replaceChildren();
+  document.querySelector('#admin-article-form button[type="submit"]').textContent = 'Publish article';
+};
+
+const saveCmsArticle = async event => {
+  event.preventDefault();
+  const values = articleForm.elements;
+  const slug = values.slug.value.trim();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    setContentStatus('Use a lowercase article slug with words separated by hyphens.', 'error');
+    return;
+  }
+  const content = sanitizeRichContent(document.querySelector('#admin-article-editor').innerHTML);
+  if (!content.trim()) {
+    setContentStatus('Add article content before publishing.', 'error');
+    return;
+  }
+  let coverImage;
+  try {
+    coverImage = safeHttpsUrl(values.featured_image_path.value.trim(), 'Cover image');
+  } catch (error) {
+    setContentStatus(getErrorMessage(error), 'error');
+    return;
+  }
+
+  const existingArticle = newsArticles.find(article => article.id === values.id.value);
+  const record = {
+    title: values.title.value.trim(),
+    slug,
+    summary: values.summary.value.trim(),
+    content,
+    featured_image_path: coverImage,
+    category: values.category.value.trim(),
+    author_profile_id: currentAdminUser.id,
+    author_name: 'UPSA',
+    published_at: existingArticle?.published_at || new Date().toISOString(),
+    publication_status: 'published',
+    external_source_url: existingArticle?.external_source_url || null
+  };
+  const button = articleForm.querySelector('[type="submit"]');
+  button.disabled = true;
+  try {
+    const result = values.id.value
+      ? await supabase.from('news_articles').update(record).eq('id', values.id.value)
+      : await supabase.from('news_articles').insert(record);
+    if (result.error) throw new Error(result.error.message);
+    clearCmsArticleForm();
+    await loadCmsArticles();
+    setContentStatus('Article published immediately.', 'success');
+  } catch (error) {
+    setContentStatus(`Could not publish article: ${getErrorMessage(error)}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+};
+
 const loadAdminData = async () => {
   showNotice('Loading administration records…');
-  const [applicationsResult, claimsResult] = await Promise.all([
+  const [applicationsResult, claimsResult, generatedIdsResult] = await Promise.all([
     supabase
       .from('membership_applications')
-      .select('id, external_submission_id, source_form_key, submitted_at, applicant_name, applicant_email, applicant_phone, application_type, membership_plan, athlete_id, review_status, payment_status, review_notes, answers')
+      .select('id, external_submission_id, source_form_key, submitted_at, applicant_name, applicant_email, applicant_phone, application_type, membership_plan, athlete_id, review_status, payment_status, review_notes, one_time_event_id, answers')
       .order('submitted_at', { ascending: false })
       .limit(500),
     supabase
       .from('member_athlete_profile_claims')
       .select('id, claimant_user_id, source_athlete_id, evidence, status, review_notes, created_at')
       .order('created_at', { ascending: false })
-      .limit(500)
+      .limit(500),
+    supabase
+      .from('member_athlete_profile_links')
+      .select('member_user_id, source_athlete_id, created_at')
+      .eq('identity_type', 'new')
+      .order('created_at', { ascending: false })
   ]);
   if (applicationsResult.error) throw new Error(applicationsResult.error.message);
   if (claimsResult.error) throw new Error(claimsResult.error.message);
+  if (generatedIdsResult.error) throw new Error(generatedIdsResult.error.message);
 
   applications = applicationsResult.data || [];
   athleteClaims = claimsResult.data || [];
-  const userIds = [...new Set(athleteClaims.map(claim => claim.claimant_user_id))];
+  const generatedAthleteIds = generatedIdsResult.data || [];
+  const userIds = [...new Set([
+    ...athleteClaims.map(claim => claim.claimant_user_id),
+    ...generatedAthleteIds.map(link => link.member_user_id)
+  ])];
   memberProfiles = new Map();
   if (userIds.length) {
     const userIdGroups = [];
@@ -807,11 +1162,16 @@ const loadAdminData = async () => {
   renderApplications();
   claimsList.replaceChildren(...athleteClaims.map(renderClaim));
   document.querySelector('#admin-claims-empty').hidden = athleteClaims.length > 0;
+  generatedAthleteIdsList.replaceChildren(...generatedAthleteIds.map(renderGeneratedAthleteId));
+  document.querySelector('#admin-generated-athlete-ids-empty').hidden = generatedAthleteIds.length > 0;
   document.querySelector('#admin-claim-count').textContent = String(
     athleteClaims.filter(claim => claim.status === 'pending').length
   );
   await renderAdminDashboardContent();
-  showNotice(`Loaded ${applications.length} applications and ${athleteClaims.length} Athlete ID requests.`, 'success');
+  showNotice(
+    `Loaded ${applications.length} applications, ${athleteClaims.length} Athlete ID requests, and ${generatedAthleteIds.length} new Athlete IDs.`,
+    'success'
+  );
 };
 
 const syncWebsiteData = async trigger => {
@@ -869,6 +1229,7 @@ const showAdminDashboard = async user => {
   dashboard.hidden = false;
   document.body.classList.add('admin-authenticated');
   setAdminView('overview');
+  currentAdminUser = user;
   document.querySelector('#admin-current-user').textContent = user.email || 'Signed in administrator';
   let recordLoadError = '';
   try {
@@ -881,6 +1242,11 @@ const showAdminDashboard = async user => {
     await loadAdminEvents();
   } catch (error) {
     setEventStatus(getErrorMessage(error), 'error');
+  }
+  try {
+    await loadAdminContent();
+  } catch (error) {
+    setContentStatus(`Could not load content tools: ${getErrorMessage(error)}`, 'error');
   }
   if (recordLoadError) {
     const syncStatus = syncSucceeded
@@ -914,6 +1280,9 @@ if (!supabase) {
       setAdminView(item.dataset.adminView);
       if (item.dataset.adminView === 'events') {
         loadAdminEvents().catch(error => setEventStatus(getErrorMessage(error), 'error'));
+      }
+      if (item.dataset.adminView === 'content') {
+        loadAdminContent().catch(error => setContentStatus(getErrorMessage(error), 'error'));
       }
     });
   });
@@ -951,6 +1320,55 @@ if (!supabase) {
       .catch(error => setEventStatus(getErrorMessage(error), 'error'));
   });
   exportRegistrationsButton.addEventListener('click', exportAdminRegistrations);
+  pageContentSelect.addEventListener('change', () => {
+    loadPageContent().catch(error => setContentStatus(getErrorMessage(error), 'error'));
+  });
+  pageContentForm.addEventListener('submit', savePageContent);
+  document.querySelector('#admin-page-content-clear').addEventListener('click', () => {
+    pageContentEditor.replaceChildren();
+    savePageContent(new Event('submit', { cancelable: true }));
+  });
+  articleForm.addEventListener('submit', saveCmsArticle);
+  document.querySelector('#admin-article-clear').addEventListener('click', clearCmsArticleForm);
+  document.querySelector('#admin-refresh-content').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await loadAdminContent();
+    } catch (error) {
+      setContentStatus(`Could not refresh content: ${getErrorMessage(error)}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.querySelectorAll('[data-editor-command]').forEach(button => {
+    button.addEventListener('click', () => {
+      const editor = document.querySelector(`#${button.dataset.editorTarget}`);
+      editor.focus();
+      const value = button.dataset.editorCommand === 'createLink'
+        ? window.prompt('Enter an HTTPS or mailto link URL:')
+        : button.dataset.editorValue || null;
+      if (button.dataset.editorCommand === 'createLink' && !value) return;
+      document.execCommand(
+        button.dataset.editorCommand,
+        false,
+        value
+      );
+    });
+  });
+  document.querySelector('#admin-page-image').addEventListener('change', event => {
+    uploadEditorImage(event.currentTarget, pageContentEditor);
+  });
+  document.querySelector('#admin-article-image').addEventListener('change', event => {
+    uploadEditorImage(event.currentTarget, document.querySelector('#admin-article-editor'));
+  });
+  document.querySelector('#admin-article-cover-upload').addEventListener('change', event => {
+    uploadEditorImage(
+      event.currentTarget,
+      document.querySelector('#admin-article-editor'),
+      document.querySelector('#admin-article-cover')
+    );
+  });
 
   document.querySelector('#admin-refresh').addEventListener('click', async () => {
     await refreshAdminData(document.querySelector('#admin-refresh'));

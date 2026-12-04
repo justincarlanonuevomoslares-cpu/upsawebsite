@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../styles.css?v=athlete-dashboard-20261204-10">
+  <link rel="stylesheet" href="../styles.css?v=athlete-dashboard-20261205-13">
 </head>
 <body class="athlete-dashboard-body">
   <div class="athlete-dashboard-app">
@@ -47,7 +47,11 @@
         <button type="button" class="dashboard-nav-item active" data-dashboard-view="dashboard"><span aria-hidden="true">▦</span> Dashboard</button>
         <button type="button" class="dashboard-nav-item" data-dashboard-view="events"><span aria-hidden="true">▣</span> Events</button>
         <button type="button" class="dashboard-nav-item" data-dashboard-view="rankings"><span aria-hidden="true">♜</span> Rankings</button>
-        <button type="button" class="dashboard-nav-item" data-dashboard-view="account"><span aria-hidden="true">●</span> Account</button>
+        <button type="button" class="dashboard-nav-item" data-dashboard-view="account" aria-controls="dashboard-account-subnav" aria-expanded="false"><span aria-hidden="true">●</span> Account</button>
+        <div class="dashboard-account-subnav" id="dashboard-account-subnav" role="group" aria-label="Account settings" hidden>
+          <button type="button" data-dashboard-account-tab="security" aria-controls="account-panel-security">Security</button>
+          <button type="button" data-dashboard-account-tab="notifications" aria-controls="account-panel-notifications">Notifications</button>
+        </div>
       </nav>
     </aside>
 
@@ -251,17 +255,30 @@
         <section class="member-athlete-claim" aria-labelledby="member-athlete-claim-title">
           <div class="member-account-heading">
             <span>Official rankings profile</span>
-            <h2 id="member-athlete-claim-title">Connect your athlete profile</h2>
-            <p>Enter the Athlete ID shown in the UPSA rankings. UPSA will verify your request before your profile details and social links appear on the official athlete page. Rankings and results remain read-only.</p>
+            <h2 id="member-athlete-claim-title">Connect your athlete identity</h2>
+            <p>Tell UPSA whether you already have an Athlete ID or are a new athlete. Existing IDs need UPSA approval before any rankings or profile history can be connected.</p>
           </div>
           <p class="member-athlete-claim-status" id="athlete-link-status" role="status" aria-live="polite"></p>
-          <form class="member-form member-claim-form" id="athlete-claim-form">
-            <label for="athlete-id-claim">Athlete ID</label>
+          <label for="athlete-identity-choice">Which applies to you?</label>
+          <select class="member-identity-choice" id="athlete-identity-choice">
+            <option value="">Choose an option</option>
+            <option value="existing">I already have an Athlete ID</option>
+            <option value="new">I am a new athlete</option>
+          </select>
+          <form class="member-form member-claim-form" id="athlete-claim-form" hidden>
+            <p>Before requesting a connection, check the official rankings and confirm the record matches your name, division, season, and homebreak. If you are unsure, ask UPSA to help identify the correct profile.</p>
+            <p><a href="../rankings/rankings.html" target="_blank" rel="noopener noreferrer">Find your Athlete ID in the official rankings ↗</a></p>
+            <label for="athlete-id-claim">Existing Athlete ID</label>
             <input id="athlete-id-claim" name="source_athlete_id" type="text" maxlength="80" autocomplete="off" required>
             <label for="athlete-claim-evidence">Note for UPSA reviewers (optional)</label>
             <textarea id="athlete-claim-evidence" name="evidence" rows="3" maxlength="1000" placeholder="Explain how UPSA can verify this is your profile. Do not include passwords or sensitive information."></textarea>
             <button type="submit">Request profile connection <span>↗</span></button>
           </form>
+          <div class="member-new-athlete" id="new-athlete-option" hidden>
+            <h3>Create a new Athlete ID</h3>
+            <p>Choose this only if UPSA has never issued you an Athlete ID. If you have competed before or are unsure, choose the existing-ID option. UPSA will reserve a unique five-digit numeric ID in the same format as the rankings; use it for future results. It will not attach another athlete’s history.</p>
+            <button id="create-new-athlete-id" type="button">Create my Athlete ID <span>↗</span></button>
+          </div>
         </section>
 
         <section class="member-reels-editor" aria-labelledby="member-reels-title">
@@ -278,6 +295,7 @@
           <ul class="member-reel-list" id="reel-list"></ul>
         </section>
         </section>
+        </section>
 
         <section class="dashboard-account-panel" id="account-panel-security" role="tabpanel" aria-labelledby="account-tab-security" data-account-panel="security" hidden>
           <section class="member-editor">
@@ -289,7 +307,7 @@
               <input id="account-confirm-password" name="password_confirmation" type="password" minlength="8" autocomplete="new-password" required>
               <button type="submit">Update password <span>↗</span></button>
             </form>
-            <button class="member-text-button" id="account-password-reset" type="button">Email me a password reset link</button>
+            <button class="member-secondary-button" id="account-password-reset" type="button">Email me a password reset link</button>
             <section class="member-account-setup account-delete-section" aria-labelledby="account-delete-title">
               <h3 id="account-delete-title">Delete account</h3>
               <p>Deleting your account permanently removes your member profile, uploaded profile photos and registration documents, private notifications, verified account link, and event registrations. Official surfing tour rankings and source history remain in the UPSA dataset.</p>
@@ -308,7 +326,6 @@
             </form>
           </section>
         </section>
-      </section>
     </section>
   </main>
   </div>
@@ -325,6 +342,7 @@
   <script src="../vendor/xlsx.full.min.js"></script>
   <script src="../rankings-data.js"></script>
   <script src="../athlete-data.js?v=20261203-1"></script>
-  <script type="module" src="../account.js"></script>
+  <script type="module" src="../account.js?v=athlete-identity-20261205-2"></script>
+  <script type="module" src="../ai-assistant/chat.js?v=20261205-1"></script>
 </body>
 </html>

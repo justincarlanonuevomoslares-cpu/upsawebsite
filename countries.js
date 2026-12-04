@@ -22,3 +22,18 @@ export const getCountryFlag = code => {
   if (!/^[A-Z]{2}$/.test(code)) return '';
   return String.fromCodePoint(...[...code].map(character => 127397 + character.charCodeAt(0)));
 };
+
+export const createCountryFlagImage = (code, alt = '') => {
+  const normalizedCode = String(code || '').trim().toUpperCase();
+  if (!countryNames.has(normalizedCode)) return null;
+
+  const image = document.createElement('img');
+  image.className = 'country-flag-image';
+  image.src = `https://flagcdn.com/${normalizedCode.toLowerCase()}.svg`;
+  image.alt = alt;
+  image.width = 24;
+  image.height = 16;
+  image.referrerPolicy = 'no-referrer';
+  image.decoding = 'async';
+  return image;
+};

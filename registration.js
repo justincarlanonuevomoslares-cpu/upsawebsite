@@ -1,15 +1,20 @@
 import { supabase } from './supabase/client.js';
 import {
   getEligibleDivisions,
+  isNationalTourEvent,
   getParticipantAge,
-  registrationDivisions
-} from './registration-rules.js';
-import { isMissingEventRegistrationSchema } from './registration-schema.js';
+  registrationDivisions,
+  registrationRegions
+} from './registration-rules.js?v=registration-rules-20261205-1';
+import { isMissingEventRegistrationSchema } from './registration-schema.js?v=registration-schema-20261205-1';
 
 const form = document.querySelector('#registration-form');
 const status = document.querySelector('#registration-status');
 const eventSelect = document.querySelector('#registration-event');
 const divisionSelect = document.querySelector('#registration-division');
+const regionSelect = form.elements.participant_region;
+const registrationTotal = document.querySelector('#registration-total');
+const membershipStatus = document.querySelector('#registration-membership-status');
 const birthDateInput = document.querySelector('#participant-birth-date');
 const ageStatus = document.querySelector('#registration-age');
 const waiverField = document.querySelector('#minor-waiver-field');
@@ -35,12 +40,14 @@ const allowedTypes = new Map([
 
 let currentUser = null;
 let events = [];
-let registeredEventIds = new Set();
+let registeredDivisions = new Map();
 let activeEvent = null;
 let activeAthlete = null;
 let registrationBackendReady = true;
+let activeMembershipValid = false;
+let membershipCheckVersion = 0;
 
-const registrationSetupMessage = 'Online registration is not active yet because the Supabase registration database is missing required setup.';
+const registrationSetupMessage = 'Online registration is not active yet because the Supabase event registration and membership migrations are missing.';
 
 const showStatus = (message, kind = 'info') => {
   status.textContent = message;
@@ -55,6 +62,11 @@ const registrationState = event => {
   if (now >= new Date(event.registration_closes_at).getTime()) return 'closed';
   return 'open';
 };
+
+const formatFee = value => new Intl.NumberFormat('en-PH', {
+  style: 'currency',
+  currency: 'PHP'
+}).format(Number(value));
 
 const getAge = value => getParticipantAge(value, todayInManila());
 
@@ -85,12 +97,13 @@ const setDivisionOptions = age => {
 
 const getEventOptionLabel = event => {
   if (!registrationBackendReady) return `${event.name} — registration setup pending`;
-  if (registeredEventIds.has(event.id)) return `${event.name} — already registered`;
+  if (registeredDivisions.has(event.id)) return `${event.name} — one division already registered`;
   const state = registrationState(event);
   if (state === 'not-open') return `${event.name} — registration not yet open`;
   if (state === 'closed') return `${event.name} — registration closed`;
   if (state === 'unavailable') return `${event.name} — registration dates pending`;
-  return event.name;
+  if (event.entry_fee == null) return `${event.name} — fee not set`;
+  return `${event.name} — ${formatFee(event.entry_fee)}`;
 };
 
 const renderEvents = () => {
@@ -99,7 +112,8 @@ const renderEvents = () => {
     const option = new Option(getEventOptionLabel(event), event.id);
     option.disabled = !registrationBackendReady
       || registrationState(event) !== 'open'
-      || registeredEventIds.has(event.id);
+      || registeredDivisions.has(event.id)
+      || event.entry_fee == null;
     option.dataset.slug = event.slug;
     eventSelect.add(option);
   });
@@ -111,28 +125,79 @@ const renderEvents = () => {
   updateSelectedEvent();
 };
 
-const updateSelectedEvent = () => {
-  activeEvent = events.find(event => event.id === eventSelect.value) || null;
+const updateSelectedEvent = async () => {
+  const selectedEventId = eventSelect.value;
+  const version = ++membershipCheckVersion;
+  activeEvent = events.find(event => event.id === selectedEventId) || null;
   const submitButton = form.querySelector('[type="submit"]');
+  activeMembershipValid = false;
   if (!registrationBackendReady) {
     submitButton.disabled = true;
     showStatus(registrationSetupMessage, 'error');
+    registrationTotal.textContent = 'Unavailable';
+    membershipStatus.textContent = '';
     return;
   }
   if (!activeEvent) {
     submitButton.disabled = true;
+    registrationTotal.textContent = 'Select an event';
+    membershipStatus.textContent = 'Membership is required only for National Tour events.';
     showStatus('');
     return;
   }
-  if (registeredEventIds.has(activeEvent.id)) {
+  registrationTotal.textContent = activeEvent.entry_fee == null
+    ? 'Fee not set'
+    : formatFee(activeEvent.entry_fee);
+  if (registeredDivisions.has(activeEvent.id)) {
     submitButton.disabled = true;
-    showStatus('This account already has a registration for this event. An account can register one verified surfer per event.', 'error');
+    membershipStatus.textContent = '';
+    showStatus('Only one division may be entered per event. MSB and JSB shortboard divisions cannot be entered together.', 'error');
   } else if (registrationState(activeEvent) !== 'open') {
     submitButton.disabled = true;
+    membershipStatus.textContent = '';
     showStatus(`Registration for this event is ${registrationState(activeEvent).replace('-', ' ')}.`, 'error');
-  } else {
-    submitButton.disabled = false;
+  } else if (activeEvent.entry_fee == null) {
+    submitButton.disabled = true;
+    membershipStatus.textContent = '';
+    showStatus('The event registration fee has not been set. Please contact UPSA.', 'error');
+  } else if (!currentUser || !activeAthlete) {
+    submitButton.disabled = true;
+    membershipStatus.textContent = isNationalTourEvent(activeEvent)
+      ? 'Sign in and verify your athlete profile to check National Tour membership.'
+      : 'Membership is required only for National Tour events.';
     showStatus('');
+  } else if (!isNationalTourEvent(activeEvent)) {
+    activeMembershipValid = true;
+    submitButton.disabled = false;
+    membershipStatus.textContent = 'Membership is not required for this event.';
+    showStatus('');
+  } else {
+    submitButton.disabled = true;
+    membershipStatus.textContent = 'Checking your UPSA membership…';
+    showStatus('Checking National Tour membership…');
+    try {
+      const { data, error } = await supabase.rpc('get_my_event_membership_status', {
+        target_event_id: activeEvent.id
+      });
+      if (version !== membershipCheckVersion || eventSelect.value !== selectedEventId) return;
+      if (error) throw new Error(error.message);
+      if (data?.status !== 'Active') {
+        membershipStatus.textContent = 'No active membership for this National Tour event.';
+        showStatus('An active Annual or event-specific One-Time Membership is required to register for a National Tour event.', 'error');
+        return;
+      }
+
+      activeMembershipValid = true;
+      membershipStatus.textContent = data.membership_type === 'Annual'
+        ? `Active Annual Membership through ${data.valid_until}.`
+        : 'Active One-Time Membership for this event.';
+      submitButton.disabled = false;
+      showStatus('');
+    } catch (error) {
+      if (version !== membershipCheckVersion || eventSelect.value !== selectedEventId) return;
+      membershipStatus.textContent = 'Membership could not be verified.';
+      showStatus(`Could not check membership: ${error instanceof Error ? error.message : String(error)}`, 'error');
+    }
   }
 };
 
@@ -161,7 +226,7 @@ const loadSignedInState = async () => {
 
   const { data: registrations, error: registrationsError } = await supabase
     .from('event_registrations')
-    .select('event_id')
+    .select('event_id, division')
     .eq('member_user_id', currentUser.id)
     .eq('status', 'registered');
   if (registrationsError && isMissingEventRegistrationSchema(registrationsError)) {
@@ -169,24 +234,23 @@ const loadSignedInState = async () => {
     return;
   }
   if (registrationsError) throw new Error(`Could not load your event registrations: ${registrationsError.message}`);
-  registeredEventIds = new Set(registrations.map(registration => registration.event_id));
+  registeredDivisions = new Map(registrations.map(registration => [
+    registration.event_id,
+    registration.division
+  ]));
 };
 
 const loadEvents = async () => {
-  let { data, error } = await supabase
+  const { data, error } = await supabase
     .from('events')
-    .select('id, name, slug, location, start_date, end_date, registration_opens_at, registration_closes_at')
+    .select('id, name, slug, category, location, start_date, end_date, entry_fee, registration_opens_at, registration_closes_at')
     .eq('publication_status', 'published')
     .order('start_date', { ascending: true, nullsFirst: false });
   if (error && isMissingEventRegistrationSchema(error)) {
     registrationBackendReady = false;
-    const fallback = await supabase
-      .from('events')
-      .select('id, name, slug, location, start_date, end_date')
-      .eq('publication_status', 'published')
-      .order('start_date', { ascending: true, nullsFirst: false });
-    data = fallback.data;
-    error = fallback.error;
+    events = [];
+    renderEvents();
+    return;
   }
   if (error) throw new Error(`Could not load events: ${error.message}`);
   events = data || [];
@@ -222,6 +286,9 @@ const submitRegistration = async () => {
     throw new Error('A signed minor waiver is required for participants aged 18 and under.');
   }
   if (!activeEvent || !activeAthlete) throw new Error('A verified athlete profile and event are required.');
+  if (isNationalTourEvent(activeEvent) && !activeMembershipValid) {
+    throw new Error('An active Annual or event-specific One-Time Membership is required for National Tour events.');
+  }
 
   const ageProof = values.get('age_proof');
   const waiver = values.get('minor_waiver');
@@ -242,6 +309,7 @@ const submitRegistration = async () => {
       target_event_id: activeEvent.id,
       target_participant_name: String(values.get('participant_name')).trim(),
       target_participant_address: String(values.get('participant_address')).trim(),
+      target_participant_region: values.get('participant_region'),
       target_participant_home_break: String(values.get('participant_home_break') || '').trim(),
       target_participant_birth_date: values.get('participant_birth_date'),
       target_participant_gender: values.get('participant_gender'),
@@ -255,10 +323,10 @@ const submitRegistration = async () => {
     });
     if (error) throw new Error(error.message);
 
-    registeredEventIds.add(activeEvent.id);
+    registeredDivisions.set(activeEvent.id, values.get('division'));
     document.querySelector('#registration-complete-title').textContent = 'Registration received.';
     document.querySelector('#registration-complete-message').textContent =
-      `${activeEvent.name} — ${registrationDivisions.find(([value]) => value === values.get('division'))?.[1] || values.get('division')}. UPSA has recorded one surfer for this account and event.`;
+      `${activeEvent.name} — ${registrationDivisions.find(([value]) => value === values.get('division'))?.[1] || values.get('division')}. Total: ${formatFee(activeEvent.entry_fee)}. UPSA has recorded one surfer for this account and event.`;
     form.hidden = true;
     completedPanel.hidden = false;
     showStatus('Your registration has been submitted successfully.', 'success');
@@ -275,13 +343,19 @@ const submitRegistration = async () => {
 };
 
 birthDateInput.max = todayInManila();
+regionSelect.replaceChildren(
+  new Option('Select your region', ''),
+  ...registrationRegions.map(region => new Option(region, region))
+);
 birthDateInput.addEventListener('change', () => {
   const age = getAge(birthDateInput.value);
   setDivisionOptions(age);
   if (age === null && birthDateInput.value) showStatus('Enter a valid date of birth that is not in the future.', 'error');
   else showStatus('');
 });
-eventSelect.addEventListener('change', updateSelectedEvent);
+eventSelect.addEventListener('change', () => {
+  updateSelectedEvent();
+});
 
 form.addEventListener('submit', async event => {
   event.preventDefault();

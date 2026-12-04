@@ -1,2 +1,5 @@
 [functions.scheduled-event-notifications]
 verify_jwt = false
+
+[functions.upsa-ai-chat]
+verify_jwt = false
