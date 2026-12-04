@@ -40,7 +40,7 @@ if (!document.querySelector('.floating-partner-link')) {
 }
 
 const loadSignInModule = () => {
-  import(new URL('home-signin.js', siteRoot).href)
+  import(new URL('home-signin.js?v=site-account-menu-20261204-1', siteRoot).href)
     .catch(error => console.error('Could not load the sign-in dialog.', error));
 };
 
@@ -126,7 +126,6 @@ document.querySelectorAll('.reveal').forEach(element => observer.observe(element
 
 const eventForm = document.querySelector('#event-search-form');
 const eventGrid = document.querySelector('#event-card-grid');
-const eventCards = Array.from(document.querySelectorAll('.event-listing'));
 
 if (eventForm && eventGrid) {
   const keyword = document.querySelector('#event-keyword');
@@ -143,6 +142,7 @@ if (eventForm && eventGrid) {
     const searchTerm = keyword.value.trim().toLowerCase();
     const locationTerm = location.value.trim().toLowerCase();
     const selectedType = eventType.value;
+    const eventCards = Array.from(eventGrid.querySelectorAll('.event-listing'));
     let visibleCount = 0;
 
     eventCards.forEach(card => {

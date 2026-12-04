@@ -36,6 +36,7 @@
           <nav class="admin-sidebar-nav" aria-label="Admin sections">
             <button class="active" type="button" data-admin-view="overview" aria-current="page" aria-controls="admin-overview-panel">Overview</button>
             <button type="button" data-admin-view="dashboard-data" aria-controls="admin-dashboard-data-panel">Rankings &amp; events</button>
+            <button type="button" data-admin-view="events" aria-controls="admin-events-panel">Event management</button>
             <button type="button" data-admin-view="applications" aria-controls="admin-applications-panel">Membership applications</button>
             <button type="button" data-admin-view="claims" aria-controls="admin-claims-panel">Athlete ID requests</button>
           </nav>
@@ -97,6 +98,50 @@
                   <div class="admin-dashboard-data-list" id="admin-dashboard-event-preview"></div>
                 </section>
               </div>
+            </section>
+          </section>
+
+          <section class="admin-view" id="admin-events-panel" data-admin-panel="events" aria-labelledby="admin-events-title" hidden>
+            <section class="admin-panel">
+              <div class="admin-section-heading">
+                <div>
+                  <span>Published events and registration</span>
+                  <h2 id="admin-events-title">Event management</h2>
+                  <p>Changes here are stored in Supabase and are not overwritten by the legacy website event sync.</p>
+                </div>
+                <button class="member-secondary-button" id="admin-refresh-events" type="button">Refresh events</button>
+              </div>
+              <p id="admin-events-status" role="status" aria-live="polite"></p>
+              <form class="member-form admin-event-form" id="admin-event-form">
+                <input id="admin-event-id" name="id" type="hidden">
+                <div class="member-form-grid">
+                  <div><label for="admin-event-name">Event name</label><input id="admin-event-name" name="name" maxlength="160" required></div>
+                  <div><label for="admin-event-slug">Event URL slug</label><input id="admin-event-slug" name="slug" maxlength="180" pattern="[a-z0-9]+(-[a-z0-9]+)*" required><small>Lowercase letters, numbers, and hyphens.</small></div>
+                  <div><label for="admin-event-location">Location</label><input id="admin-event-location" name="location" maxlength="200"></div>
+                  <div><label for="admin-event-category">Category</label><input id="admin-event-category" name="category" maxlength="100" placeholder="National Tour"></div>
+                  <div><label for="admin-event-start">Competition start date</label><input id="admin-event-start" name="start_date" type="date"></div>
+                  <div><label for="admin-event-end">Competition end date</label><input id="admin-event-end" name="end_date" type="date"></div>
+                  <div><label for="admin-event-opens">Registration opens (Asia/Manila)</label><input id="admin-event-opens" name="registration_opens_at" type="datetime-local"></div>
+                  <div><label for="admin-event-closes">Registration closes (Asia/Manila)</label><input id="admin-event-closes" name="registration_closes_at" type="datetime-local"></div>
+                  <div><label for="admin-event-image">Banner image URL (https)</label><input id="admin-event-image" name="featured_image_path" type="url" maxlength="2048"></div>
+                  <div><label for="admin-event-external-url">External information URL (https)</label><input id="admin-event-external-url" name="external_url" type="url" maxlength="2048"></div>
+                  <div><label for="admin-event-status">Publication</label><select id="admin-event-status" name="publication_status"><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></div>
+                  <div class="member-form-wide"><label for="admin-event-description">Description</label><textarea id="admin-event-description" name="description" rows="5" maxlength="5000"></textarea></div>
+                </div>
+                <div class="admin-event-form-actions"><button type="submit" id="admin-event-save">Save event</button><button class="member-secondary-button" id="admin-event-clear" type="button">Clear form</button></div>
+              </form>
+              <h3>Events</h3>
+              <div class="admin-event-list" id="admin-event-list"></div>
+              <h3>Registrations</h3>
+              <div class="admin-registration-toolbar">
+                <label for="admin-registration-event">Event</label>
+                <select id="admin-registration-event"><option value="">Select an event</option></select>
+                <button class="member-secondary-button" id="admin-export-registrations" type="button" disabled>Export CSV</button>
+              </div>
+              <div class="admin-table-scroll" tabindex="0" role="region" aria-label="Event registrations table">
+                <table class="admin-table"><thead><tr><th scope="col">Registered</th><th scope="col">Athlete ID</th><th scope="col">Participant &amp; documents</th><th scope="col">Athlete profile</th><th scope="col">Member account</th><th scope="col">Status</th></tr></thead><tbody id="admin-registration-body"></tbody></table>
+              </div>
+              <p class="admin-empty-state" id="admin-registration-empty" hidden>No registrations have been recorded for this event.</p>
             </section>
           </section>
 

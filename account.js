@@ -1,6 +1,11 @@
 import { supabase } from './supabase/client.js';
 import { countries, getCountryFlag, getCountryName } from './countries.js';
-import { loadDashboardContent } from './dashboard-data.js';
+import {
+  getDashboardRankingRows,
+  getDashboardRankingSeasons,
+  loadDashboardContent
+} from './dashboard-data.js';
+import { isMissingEventRegistrationSchema } from './registration-schema.js';
 
 const siteRoot = new URL('./', import.meta.url);
 const notice = document.querySelector('#account-notice');
@@ -47,9 +52,18 @@ const previewObjectUrls = new Map();
 let currentUser = null;
 let linkedAthleteProfile = null;
 let currentProfile = null;
+let dashboardEvents = [];
+let attendingEvents = [];
+let registeredEventIds = new Set();
+let registrationSetupAvailable = true;
+let verifiedHomebreaks = new Map();
 
 const dashboardNavItems = [...document.querySelectorAll('[data-dashboard-view]')];
 const dashboardPanels = [...document.querySelectorAll('[data-dashboard-panel]')];
+const accountTabButtons = [...document.querySelectorAll('[data-account-tab]')];
+const accountTabPanels = [...document.querySelectorAll('[data-account-panel]')];
+const notificationPreferencesForm = document.querySelector('#notification-preferences-form');
+const passwordUpdateForm = document.querySelector('#password-update-form');
 const searchToggle = document.querySelector('#dashboard-search-toggle');
 const searchPopover = document.querySelector('#dashboard-search-popover');
 const searchForm = document.querySelector('#dashboard-search-popover');
@@ -77,6 +91,7 @@ const toggleDashboardPopover = (toggle, popover) => {
   popover.hidden = false;
   toggle.setAttribute('aria-expanded', 'true');
   if (popover === searchPopover) searchInput.focus();
+  if (popover === notificationsPopover) loadNotifications();
 };
 
 const redirectToSignIn = () => {
@@ -183,8 +198,37 @@ const setDashboardView = view => {
   });
 };
 
+const setAccountTab = tab => {
+  accountTabButtons.forEach(button => {
+    const active = button.dataset.accountTab === tab;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+  });
+  accountTabPanels.forEach(panel => {
+    const active = panel.dataset.accountPanel === tab;
+    panel.classList.toggle('active', active);
+    panel.hidden = !active;
+  });
+};
+
+accountTabButtons.forEach((button, index) => {
+  button.addEventListener('click', () => setAccountTab(button.dataset.accountTab));
+  button.addEventListener('keydown', event => {
+    const keyDirection = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!keyDirection) return;
+    event.preventDefault();
+    const nextIndex = (index + keyDirection + accountTabButtons.length) % accountTabButtons.length;
+    accountTabButtons[nextIndex].focus();
+    setAccountTab(accountTabButtons[nextIndex].dataset.accountTab);
+  });
+});
+
 dashboardNavItems.forEach(item => {
-  item.addEventListener('click', () => setDashboardView(item.dataset.dashboardView));
+  item.addEventListener('click', () => {
+    setDashboardView(item.dataset.dashboardView);
+    if (item.dataset.dashboardView === 'account') setAccountTab('account');
+  });
 });
 
 document.querySelectorAll('[data-open-dashboard-view]').forEach(link => {
@@ -309,13 +353,47 @@ const safeExternalUrl = value => {
 
 const formatDashboardDate = value => {
   if (!value) return 'Date to be announced';
-  const date = new Date(`${value}T00:00:00`);
+  const date = new Date(`${value}T00:00:00+08:00`);
   return Number.isNaN(date.getTime())
     ? value
-    : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    : date.toLocaleDateString('en-PH', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
 };
 
-const renderDashboardEvent = event => {
+const formatDashboardDateTime = value => {
+  if (!value) return 'Not announced';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Not announced'
+    : date.toLocaleString('en-PH', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    });
+};
+
+const eventRegistrationState = event => {
+  if (!event.registration_opens_at || !event.registration_closes_at) return 'unavailable';
+  const now = Date.now();
+  if (now < new Date(event.registration_opens_at).getTime()) return 'not-open';
+  if (now >= new Date(event.registration_closes_at).getTime()) return 'closed';
+  return 'open';
+};
+
+const eventDetailsHref = event => {
+  const url = new URL('event.html', siteRoot);
+  url.searchParams.set('slug', event.slug);
+  return url.href;
+};
+
+const renderDashboardEvent = (event, attending = false) => {
   const card = document.createElement('article');
   card.className = 'dashboard-event-card';
   const image = document.createElement('div');
@@ -331,11 +409,19 @@ const renderDashboardEvent = event => {
   const title = document.createElement('strong');
   title.textContent = event.name;
   image.append(title);
+  const imageLink = document.createElement('a');
+  imageLink.className = 'dashboard-event-image-link';
+  imageLink.href = eventDetailsHref(event);
+  imageLink.setAttribute('aria-label', `View ${event.name} details`);
+  imageLink.append(image);
 
   const body = document.createElement('div');
   body.className = 'dashboard-event-card-body';
   const heading = document.createElement('h3');
-  heading.textContent = event.name;
+  const titleLink = document.createElement('a');
+  titleLink.href = eventDetailsHref(event);
+  titleLink.textContent = event.name;
+  heading.append(titleLink);
   const description = document.createElement('p');
   description.textContent = event.description || event.category || 'UPSA event';
   const details = document.createElement('dl');
@@ -351,136 +437,409 @@ const renderDashboardEvent = event => {
     row.append(term, detail);
     details.append(row);
   });
+  if (!attending) {
+    [
+      ['Registration opens', formatDashboardDateTime(event.registration_opens_at)],
+      ['Registration closes', formatDashboardDateTime(event.registration_closes_at)]
+    ].forEach(([label, value]) => {
+      const row = document.createElement('div');
+      const term = document.createElement('dt');
+      term.textContent = `${label}:`;
+      const detail = document.createElement('dd');
+      detail.textContent = value;
+      row.append(term, detail);
+      details.append(row);
+    });
+  }
   body.append(heading, description, details);
 
+  if (attending) {
+    const registered = document.createElement('span');
+    registered.className = 'event-registered-label';
+    registered.textContent = 'Registered';
+    body.append(registered);
+  } else {
+    const registration = document.createElement('div');
+    registration.className = 'dashboard-event-registration';
+    const state = eventRegistrationState(event);
+    const button = document.createElement('button');
+    button.className = 'dashboard-event-register';
+    button.type = 'button';
+    button.textContent = state === 'not-open'
+      ? 'Registration not yet open'
+      : state === 'closed'
+        ? 'Registration closed'
+        : state === 'unavailable'
+          ? 'Registration dates pending'
+          : linkedAthleteProfile
+            ? 'Register'
+            : 'Verify athlete profile';
+    button.disabled = state !== 'open' || !linkedAthleteProfile;
+    if (state === 'open' && linkedAthleteProfile) {
+      button.addEventListener('click', () => registerForDashboardEvent(event));
+    }
+    registration.append(button);
+    if (state === 'open' && !linkedAthleteProfile) {
+      const verifyLink = document.createElement('a');
+      verifyLink.href = '#';
+      verifyLink.textContent = 'Open Account to verify';
+      verifyLink.addEventListener('click', clickEvent => {
+        clickEvent.preventDefault();
+        setDashboardView('account');
+        setAccountTab('account');
+        document.querySelector('#athlete-id-claim')?.focus();
+      });
+      registration.append(verifyLink);
+    }
+    body.append(registration);
+  }
+
+  const detailsLink = document.createElement('a');
+  detailsLink.className = 'dashboard-event-details';
+  detailsLink.href = eventDetailsHref(event);
+  detailsLink.textContent = 'Event details ↗';
+  body.append(detailsLink);
   const externalUrl = safeExternalUrl(event.external_url);
   if (externalUrl) {
-    const link = document.createElement('a');
-    link.className = 'dashboard-event-register';
-    link.href = externalUrl;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = 'Event details';
-    body.append(link);
+    const externalLink = document.createElement('a');
+    externalLink.className = 'dashboard-event-external';
+    externalLink.href = externalUrl;
+    externalLink.target = '_blank';
+    externalLink.rel = 'noopener noreferrer';
+    externalLink.textContent = 'More information ↗';
+    body.append(externalLink);
   }
-  card.append(image, body);
+  card.append(imageLink, body);
   return card;
 };
 
-const renderDashboardEvents = (container, events, emptyMessage) => {
+const renderDashboardEvents = (container, events, emptyMessage, attending = false) => {
   container.replaceChildren(...(
-    events.length ? events.map(renderDashboardEvent) : [createDashboardEmptyState(emptyMessage)]
+    events.length ? events.map(event => renderDashboardEvent(event, attending)) : [createDashboardEmptyState(emptyMessage)]
   ));
 };
 
-const renderRankingCategory = (category, rowLimit) => {
+const renderDashboardRankingTable = (container, category, emptyMessage, rowLimit = 5) => {
+  if (!category) {
+    container.replaceChildren(createDashboardEmptyState(emptyMessage));
+    return;
+  }
   const card = document.createElement('article');
   card.className = 'dashboard-ranking-card';
   const heading = document.createElement('h3');
   heading.textContent = category.title;
   const tableWrap = document.createElement('div');
-  tableWrap.className = 'dashboard-ranking-table-wrap';
+  tableWrap.className = 'dashboard-ranking-table-wrap compact-ranking-wrap';
   const table = document.createElement('table');
-  table.className = 'dashboard-ranking-table';
+  table.className = 'dashboard-ranking-table compact-ranking-table';
   const tableHead = document.createElement('thead');
   const headerRow = document.createElement('tr');
-  const headers = category.headers.length ? category.headers : ['Rank', 'Name'];
-  headers.forEach(header => {
+  const headers = category.headers || [];
+  const indexFor = pattern => headers.findIndex(header => pattern.test(header));
+  const idIndex = indexFor(/^(?:athlete|surfer)\s*id$/i);
+  const nameIndex = indexFor(/^name$/i);
+  const pointsIndex = indexFor(/^(?:total|overall)\s+points/i);
+  const legIndexes = headers
+    .map((header, index) => ({ header, index }))
+    .filter(item => /^leg\s+\d+$/i.test(item.header));
+  const columns = [
+    { label: 'Rank', index: rankIndex },
+    { label: 'Athlete ID', index: idIndex },
+    { label: 'Athlete Name', index: nameIndex },
+    { label: 'Homebreak', index: -1, type: 'homebreak' },
+    { label: pointsIndex < 0 ? 'Total Points' : headers[pointsIndex], index: pointsIndex },
+    ...legIndexes.map(item => ({ label: item.header, index: item.index }))
+  ];
+  columns.forEach(column => {
     const cell = document.createElement('th');
     cell.scope = 'col';
-    cell.textContent = header;
+    cell.textContent = column.label;
     headerRow.append(cell);
   });
   tableHead.append(headerRow);
   const tableBody = document.createElement('tbody');
-  category.rows.slice(0, rowLimit).forEach(values => {
+  const rows = getDashboardRankingRows(category, rowLimit);
+  rows.forEach(values => {
     const row = document.createElement('tr');
-    headers.forEach((_, index) => {
+    columns.forEach(column => {
       const cell = document.createElement('td');
-      cell.textContent = values[index] == null || values[index] === '' ? '—' : String(values[index]);
+      if (column.type === 'homebreak') {
+        const athleteId = idIndex < 0 ? '' : String(values[idIndex] || '').trim();
+        cell.textContent = athleteId ? verifiedHomebreaks.get(athleteId) || '—' : '—';
+      } else {
+        const value = column.index < 0 ? '' : String(values[column.index] ?? '');
+        if (column.index === nameIndex && value) {
+          const athleteId = idIndex < 0 ? '' : String(values[idIndex] || '').trim();
+          const knownProfile = athleteId && window.upsaAthleteData?.getProfiles()
+            .find(profile => profile.athleteId === athleteId);
+          if (knownProfile) {
+            const link = document.createElement('a');
+            link.href = window.upsaAthleteData.getProfileHref(knownProfile.key);
+            link.textContent = value;
+            cell.append(link);
+          } else {
+            cell.textContent = value;
+          }
+        } else {
+          cell.textContent = value || '—';
+        }
+      }
       row.append(cell);
     });
     tableBody.append(row);
   });
+  if (!rows.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = columns.length;
+    cell.textContent = 'No ranking entries are available in this division.';
+    row.append(cell);
+    tableBody.append(row);
+  }
   table.append(tableHead, tableBody);
   tableWrap.append(table);
   card.append(heading, tableWrap);
-  return card;
+  container.replaceChildren(card);
 };
 
-const renderDashboardRankings = (container, categories, rowLimit, emptyMessage) => {
-  container.replaceChildren(...(
-    categories.length
-      ? categories.map(category => renderRankingCategory(category, rowLimit))
-      : [createDashboardEmptyState(emptyMessage)]
-  ));
+const renderDashboardRankings = (container, selector, categories, emptyMessage, rowLimit = 5) => {
+  const selectedTitle = selector.value;
+  selector.replaceChildren();
+  categories.forEach((category, index) => {
+    selector.append(new Option(category.title.replace(/^\d{4}\s*/, ''), String(index)));
+  });
+  const selectedIndex = categories.findIndex(category =>
+    category.title.replace(/^\d{4}\s*/, '') === selectedTitle
+  );
+  selector.value = String(selectedIndex >= 0 ? selectedIndex : 0);
+  if (!categories.length) {
+    selector.disabled = true;
+    renderDashboardRankingTable(container, null, emptyMessage, rowLimit);
+    return;
+  }
+  selector.disabled = false;
+  const renderSelected = () => renderDashboardRankingTable(
+    container,
+    categories[Number(selector.value)],
+    emptyMessage,
+    rowLimit
+  );
+  selector.onchange = renderSelected;
+  renderSelected();
 };
 
-const getLatestLocalRankings = seasons => {
-  if (!Array.isArray(seasons)) return null;
-  return seasons.reduce((latest, season) =>
-    !latest || Number(season.year) > Number(latest.year) ? season : latest
-  , null);
+const renderDashboardSeasonRankings = (
+  container,
+  seasonSelector,
+  divisionSelector,
+  seasons,
+  emptyMessage,
+  titleElement
+) => {
+  const selectedYear = seasonSelector.value;
+  seasonSelector.replaceChildren();
+  seasons.forEach(season => {
+    seasonSelector.append(new Option(String(season.year), String(season.year)));
+  });
+
+  if (!seasons.length) {
+    seasonSelector.disabled = true;
+    titleElement.textContent = 'Official rankings';
+    renderDashboardRankings(container, divisionSelector, [], emptyMessage, null);
+    return;
+  }
+
+  seasonSelector.disabled = false;
+  const initialSeason = seasons.find(season => String(season.year) === selectedYear) || seasons[0];
+  seasonSelector.value = String(initialSeason.year);
+  const renderSelectedSeason = () => {
+    const season = seasons.find(item => String(item.year) === seasonSelector.value) || seasons[0];
+    titleElement.textContent = season.title || `${season.year} rankings`;
+    renderDashboardRankings(container, divisionSelector, season.categories || [], emptyMessage, null);
+  };
+  seasonSelector.onchange = renderSelectedSeason;
+  renderSelectedSeason();
+};
+
+const loadAttendingEvents = async () => {
+  const { data: registrations, error: registrationError } = await supabase
+    .from('event_registrations')
+    .select('event_id, status')
+    .eq('member_user_id', currentUser.id)
+    .eq('status', 'registered');
+  if (registrationError) {
+    if (isMissingEventRegistrationSchema(registrationError)) {
+      registrationSetupAvailable = false;
+      registeredEventIds = new Set();
+      return [];
+    }
+    throw new Error(`Could not load your event registrations: ${registrationError.message}`);
+  }
+  registeredEventIds = new Set(registrations.map(registration => registration.event_id));
+  if (!registeredEventIds.size) return [];
+
+  let { data: events, error: eventsError } = await supabase
+    .from('events')
+    .select('id, name, slug, description, location, start_date, end_date, category, featured_image_path, external_url, registration_opens_at, registration_closes_at')
+    .in('id', [...registeredEventIds]);
+  if (eventsError && isMissingEventRegistrationSchema(eventsError)) {
+    registrationSetupAvailable = false;
+    const fallback = await supabase
+      .from('events')
+      .select('id, name, slug, description, location, start_date, end_date, category, featured_image_path, external_url')
+      .in('id', [...registeredEventIds]);
+    events = fallback.data;
+    eventsError = fallback.error;
+  }
+  if (eventsError) throw new Error(`Could not load your registered events: ${eventsError.message}`);
+  return events || [];
+};
+
+const loadVerifiedHomebreaks = async () => {
+  if (!currentUser) return new Map();
+  const { data: link, error: linkError } = await supabase
+    .from('member_athlete_profile_links')
+    .select('source_athlete_id')
+    .eq('member_user_id', currentUser.id)
+    .maybeSingle();
+  if (linkError) throw new Error(`Could not load your verified athlete profile link: ${linkError.message}`);
+  if (!link) return new Map();
+
+  const { data: profile, error: profileError } = await supabase
+    .from('member_profiles')
+    .select('user_id, home_break')
+    .eq('user_id', currentUser.id)
+    .maybeSingle();
+  if (profileError) throw new Error(`Could not load your homebreak: ${profileError.message}`);
+  return new Map([[link.source_athlete_id, profile?.home_break || '']]);
+};
+
+const registerForDashboardEvent = event => {
+  if (!linkedAthleteProfile) {
+    showNotice('Complete UPSA athlete profile verification before registering.', 'error');
+    return;
+  }
+  const url = new URL('registration.html', siteRoot);
+  url.searchParams.set('event', event.slug);
+  window.location.assign(url.href);
 };
 
 const renderDashboardContent = async () => {
-  const homeEvents = document.querySelector('#dashboard-home-events');
-  const allEvents = document.querySelector('#dashboard-all-events');
+  const homeAttending = document.querySelector('#dashboard-home-attending-events');
+  const homeUpcoming = document.querySelector('#dashboard-home-upcoming-events');
+  const allAttending = document.querySelector('#dashboard-attending-events');
+  const allUpcoming = document.querySelector('#dashboard-upcoming-events');
   const homeRankings = document.querySelector('#dashboard-home-rankings');
   const allRankings = document.querySelector('#dashboard-all-rankings');
   const homeSeason = document.querySelector('#dashboard-home-season');
   const homeSource = document.querySelector('#dashboard-home-ranking-source');
   const allSource = document.querySelector('#dashboard-all-ranking-source');
   const rankingTitle = document.querySelector('#dashboard-rankings-title');
-  let content = { season: null, categories: [], events: [] };
+  const allSeasonSelector = document.querySelector('#dashboard-all-season');
+  const allDivisionSelector = document.querySelector('#dashboard-all-division');
+  let content = { season: null, categories: [], events: [], eventRegistrationSchemaAvailable: true };
   let dashboardError = '';
+  let registrationError = '';
+  let identityError = '';
+
+  try {
+    await window.upsaAthleteDataReady;
+  } catch (error) {
+    identityError = error instanceof Error ? error.message : String(error);
+  }
 
   try {
     content = await loadDashboardContent(supabase);
+    registrationSetupAvailable = content.eventRegistrationSchemaAvailable !== false
+      && registrationSetupAvailable;
   } catch (error) {
     dashboardError = error instanceof Error ? error.message : String(error);
   }
 
-  let localRankings = null;
+  try {
+    attendingEvents = currentUser ? await loadAttendingEvents() : [];
+  } catch (error) {
+    attendingEvents = [];
+    registeredEventIds = new Set();
+    registrationError = error instanceof Error ? error.message : String(error);
+  }
+  try {
+    verifiedHomebreaks = await loadVerifiedHomebreaks();
+  } catch (error) {
+    verifiedHomebreaks = new Map();
+    registrationError = registrationError || (error instanceof Error ? error.message : String(error));
+  }
+
+  let localRankings = [];
   let localRankingsError = '';
   try {
-    localRankings = getLatestLocalRankings(await window.upsaRankingsReady);
+    const seasons = await window.upsaRankingsReady;
+    localRankings = Array.isArray(seasons) ? seasons : [];
   } catch (error) {
     localRankingsError = error instanceof Error ? error.message : String(error);
   }
-  const useLocalRankings = Boolean(localRankings && (
-    !content.season
-    || !content.categories.length
-    || Number(localRankings.year) > Number(content.season.year)
-  ));
-  const season = useLocalRankings ? localRankings : content.season;
-  const categories = useLocalRankings ? localRankings.categories : content.categories;
+  const localRankingCount = localRankings.length;
+  const rankingSeasons = getDashboardRankingSeasons(
+    localRankings,
+    content.season,
+    content.categories
+  );
+  const useLocalRankings = localRankings.length > 0;
+  const season = rankingSeasons[0] || null;
+  const categories = season?.categories || [];
+  dashboardEvents = dashboardError ? [] : content.events;
+  const upcomingEvents = dashboardEvents.filter(event => !registeredEventIds.has(event.id));
   const eventMessage = dashboardError
     ? 'Published events could not be loaded. Please try again later.'
-    : 'No published upcoming events are available yet.';
-  renderDashboardEvents(homeEvents, dashboardError ? [] : content.events.slice(0, 3), eventMessage);
-  renderDashboardEvents(allEvents, dashboardError ? [] : content.events, eventMessage);
+    : registrationSetupAvailable
+      ? 'No published upcoming events are available yet.'
+      : 'Upcoming events are listed, but online registration is not active yet.';
+  const attendingMessage = registrationError
+    ? 'Your registrations could not be loaded. Check that the event registration migration has been applied.'
+    : registrationSetupAvailable
+      ? 'You have not registered for an event yet. Browse upcoming events to find your next competition.'
+      : 'Your event registrations will appear here after the site administrator completes the Supabase registration setup.';
+  renderDashboardEvents(homeAttending, attendingEvents.slice(0, 3), attendingMessage, true);
+  renderDashboardEvents(allAttending, attendingEvents, attendingMessage, true);
+  renderDashboardEvents(homeUpcoming, upcomingEvents.slice(0, 3), eventMessage);
+  renderDashboardEvents(allUpcoming, upcomingEvents, eventMessage);
   document.querySelector('#dashboard-upcoming-event-count').textContent = String(
-    dashboardError ? 0 : content.events.length
+    dashboardError ? 0 : upcomingEvents.length
   );
 
   const seasonTitle = season?.title || 'Official rankings';
   homeSeason.textContent = seasonTitle;
   rankingTitle.textContent = seasonTitle;
   const sourceMessage = useLocalRankings
-    ? `Showing the latest official rankings loaded from the ${season.year} Excel workbook; Supabase has not been synced to this season yet.`
+    ? `Excel workbook rankings loaded for ${localRankings.map(item => item.year).join(', ')}${rankingSeasons.length > localRankingCount ? '; additional synced seasons are included.' : '.'}`
     : season
       ? 'Rankings loaded from Supabase.'
       : 'Official rankings have not been synced yet.';
   homeSource.textContent = sourceMessage;
   allSource.textContent = sourceMessage;
-  const rankingMessage = dashboardError || localRankingsError
-    ? 'Rankings could not be loaded from Supabase or the local site source.'
-    : 'Official rankings have not been synced yet.';
-  renderDashboardRankings(homeRankings, categories || [], 3, rankingMessage);
-  renderDashboardRankings(allRankings, categories || [], 1000, rankingMessage);
+  const rankingMessage = rankingSeasons.length
+    ? ''
+    : dashboardError || localRankingsError
+      ? 'Rankings could not be loaded from Supabase or the local site source.'
+      : 'Official rankings have not been synced yet.';
+  renderDashboardRankings(
+    homeRankings,
+    document.querySelector('#dashboard-home-division'),
+    categories,
+    rankingMessage
+  );
+  renderDashboardSeasonRankings(
+    allRankings,
+    allSeasonSelector,
+    allDivisionSelector,
+    rankingSeasons,
+    rankingMessage,
+    rankingTitle
+  );
 
-  return dashboardError ? ` Dashboard content could not be loaded: ${dashboardError}` : '';
+  return dashboardError || registrationError || identityError
+    ? ` Dashboard data could not be fully loaded: ${dashboardError || registrationError || identityError}`
+    : '';
 };
 
 const getErrorMessage = error => {
@@ -569,6 +928,12 @@ const setFormValues = profile => {
   if (avatar) avatar.textContent = firstName.charAt(0).toUpperCase();
   profileForm.elements.username.value = profile.username;
   profileForm.elements.display_name.value = profile.display_name;
+  profileForm.elements.full_name.value = profile.full_name || profile.display_name || '';
+  profileForm.elements.organization.value = profile.organization || '';
+  profileForm.elements.phone.value = profile.phone || '';
+  profileForm.elements.address.value = profile.address || '';
+  profileForm.elements.philippine_region.value = profile.philippine_region || '';
+  document.querySelector('#profile-account-email').value = currentUser?.email || '';
   nationalitySelect.value = profile.nationality || '';
   updateNationalityFlagPreview(nationalitySelect.value);
   profileForm.elements.bio.value = profile.bio;
@@ -578,6 +943,8 @@ const setFormValues = profile => {
   profileForm.elements.website_url.value = profile.website_url;
   profileForm.elements.theme.value = profile.theme;
   profileForm.elements.is_public.checked = profile.is_public;
+  document.querySelector('#notify-events').checked = profile.notify_events !== false;
+  document.querySelector('#notify-rankings').checked = profile.notify_rankings !== false;
   Object.entries(photoControls).forEach(([kind, control]) => {
     const urlField = kind === 'profile' ? 'profile_photo_url' : 'cover_photo_url';
     control.file.value = '';
@@ -596,22 +963,6 @@ const renderAthleteLink = (link, claim) => {
   linkedAthleteProfile = link;
   updatePublicProfileLink(profileForm.elements.username.value);
   athleteClaimForm.hidden = Boolean(link) || claim?.status === 'pending' || claim?.status === 'approved';
-  const notificationMessage = document.querySelector('#dashboard-notification-message');
-  const notificationsToggle = document.querySelector('#dashboard-notifications-toggle');
-  if (link) {
-    notificationMessage.textContent = 'Your UPSA athlete profile is connected to the official rankings.';
-  } else if (claim?.status === 'pending') {
-    notificationMessage.textContent = `Your Athlete ID request (${claim.source_athlete_id}) is awaiting UPSA review.`;
-  } else if (claim?.status === 'approved') {
-    notificationMessage.textContent = 'Your Athlete ID request was approved and is being finalized.';
-  } else if (claim?.status === 'rejected') {
-    notificationMessage.textContent = 'Your Athlete ID request needs attention. Check Account for the review details.';
-  } else {
-    notificationMessage.textContent = 'You’re all caught up.';
-  }
-  notificationsToggle.dataset.hasNotifications = String(
-    ['pending', 'approved', 'rejected'].includes(claim?.status)
-  );
 
   if (link) {
     athleteLinkStatus.append(document.createTextNode('Your account is connected to the verified UPSA athlete profile. '));
@@ -678,6 +1029,170 @@ const renderReels = reels => {
   reelEmpty.hidden = reels.length > 0;
 };
 
+const getNotificationHref = notification => {
+  if (notification.related_url) {
+    try {
+      const path = notification.related_url.replace(/^\/+/, '');
+      const url = new URL(path, siteRoot);
+      if (url.origin === siteRoot.origin) return url.href;
+    } catch {
+      return '';
+    }
+  }
+  if (notification.notification_type.startsWith('event_') || notification.notification_type === 'registration_confirmed') {
+    return new URL('events.html', siteRoot).href;
+  }
+  if (notification.athlete_profile_key) {
+    const url = new URL('athlete-profile.html', siteRoot);
+    url.searchParams.set('athlete', notification.athlete_profile_key);
+    return url.href;
+  }
+  return new URL('rankings/rankings.html', siteRoot).href;
+};
+
+const markNotificationRead = async notificationId => {
+  const { error } = await supabase
+    .from('member_notifications')
+    .update({ is_read: true })
+    .eq('id', notificationId)
+    .eq('recipient_user_id', currentUser.id);
+  if (error) throw new Error(`Could not update notification status: ${error.message}`);
+};
+
+const createNotificationItem = notification => {
+  const item = document.createElement('li');
+  item.className = notification.is_read ? 'is-read' : 'is-unread';
+  const link = document.createElement('a');
+  link.href = getNotificationHref(notification);
+  const title = document.createElement('strong');
+  title.textContent = notification.title;
+  const message = document.createElement('span');
+  message.textContent = notification.message;
+  const date = document.createElement('small');
+  date.textContent = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  }).format(new Date(notification.created_at));
+  link.append(title, message, date);
+  item.append(link);
+
+  if (!notification.is_read) {
+    const markRead = document.createElement('button');
+    markRead.type = 'button';
+    markRead.textContent = 'Mark read';
+    markRead.setAttribute('aria-label', `Mark ${notification.title} as read`);
+    markRead.addEventListener('click', async () => {
+      markRead.disabled = true;
+      try {
+        await markNotificationRead(notification.id);
+        await loadNotifications();
+      } catch (error) {
+        showNotice(getErrorMessage(error), 'error');
+        markRead.disabled = false;
+      }
+    });
+    item.append(markRead);
+  }
+
+  if (!notification.is_read && link.href) {
+    link.addEventListener('click', async event => {
+      event.preventDefault();
+      try {
+        await markNotificationRead(notification.id);
+      } catch (error) {
+        showNotice(getErrorMessage(error), 'error');
+        return;
+      }
+      window.location.assign(link.href);
+    });
+  }
+  return item;
+};
+
+const renderNotifications = notifications => {
+  const notificationList = document.querySelector('#dashboard-notification-list');
+  const notificationEmpty = document.querySelector('#dashboard-notification-empty');
+  const quickUpdates = document.querySelector('#dashboard-quick-updates');
+  const unreadCount = notifications.filter(notification => !notification.is_read).length;
+  notificationsToggle.dataset.hasNotifications = String(unreadCount > 0);
+  notificationsToggle.setAttribute(
+    'aria-label',
+    unreadCount ? `Notifications, ${unreadCount} unread` : 'Notifications'
+  );
+  notificationList.replaceChildren(...notifications.map(createNotificationItem));
+  notificationEmpty.hidden = notifications.length > 0;
+  notificationEmpty.textContent = notifications.length ? '' : 'You’re all caught up.';
+
+  if (quickUpdates) {
+    if (!notifications.length) {
+      quickUpdates.replaceChildren(createDashboardEmptyState('No new updates yet.'));
+    } else {
+      quickUpdates.replaceChildren(...notifications.slice(0, 5).map(notification => {
+        const item = document.createElement('article');
+        item.className = `dashboard-update-item${notification.is_read ? '' : ' unread'}`;
+        const link = document.createElement('a');
+        link.href = getNotificationHref(notification);
+        const heading = document.createElement('h3');
+        heading.textContent = notification.title;
+        const message = document.createElement('p');
+        message.textContent = notification.message;
+        link.append(heading, message);
+        if (!notification.is_read) {
+          link.addEventListener('click', async event => {
+            event.preventDefault();
+            try {
+              await markNotificationRead(notification.id);
+            } catch (error) {
+              showNotice(getErrorMessage(error), 'error');
+              return;
+            }
+            window.location.assign(link.href);
+          });
+        }
+        item.append(link);
+        return item;
+      }));
+    }
+  }
+};
+
+const loadNotifications = async () => {
+  if (!currentUser || !supabase) return;
+  const { data, error } = await supabase
+    .from('member_notifications')
+    .select('id, title, message, notification_type, event_id, athlete_profile_key, season_year, division_label, previous_rank, new_rank, related_url, is_read, created_at')
+    .eq('recipient_user_id', currentUser.id)
+    .order('created_at', { ascending: false })
+    .limit(40);
+  if (error) {
+    renderNotifications([]);
+    const message = `Notifications could not be loaded: ${error.message}`;
+    document.querySelector('#dashboard-notification-empty').textContent = message;
+    document.querySelector('#dashboard-quick-updates')
+      .replaceChildren(createDashboardEmptyState(message));
+    return;
+  }
+  renderNotifications(data || []);
+};
+
+document.querySelector('#dashboard-mark-all-read').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const { error } = await supabase
+      .from('member_notifications')
+      .update({ is_read: true })
+      .eq('recipient_user_id', currentUser.id)
+      .eq('is_read', false);
+    if (error) throw new Error(`Could not mark notifications as read: ${error.message}`);
+    await loadNotifications();
+  } catch (error) {
+    showNotice(getErrorMessage(error), 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+
 const loadAccount = async user => {
   currentUser = user;
   setMembershipAccess(true);
@@ -721,6 +1236,20 @@ const loadAccount = async user => {
   renderReels(reels);
   if (adminDashboardLink) adminDashboardLink.hidden = Boolean(adminRoleError) || isAdmin !== true;
   const dashboardDataError = await renderDashboardContent();
+  await loadNotifications();
+  const passwordRecovery = new URLSearchParams(window.location.search).get('password_recovery') === '1';
+  if (passwordRecovery) {
+    setDashboardView('account');
+    setAccountTab('security');
+    showNotice('Choose a new password below to complete password recovery.', 'info');
+    document.querySelector('#account-new-password').focus();
+    return;
+  }
+  const requestedAccountTab = window.location.hash.slice(1);
+  if (['account', 'security', 'notifications'].includes(requestedAccountTab)) {
+    setDashboardView('account');
+    setAccountTab(requestedAccountTab);
+  }
   showNotice(
     `Signed in as ${user.email}.${adminRoleError
       ? ` Admin access could not be checked: ${adminRoleError.message}`
@@ -731,6 +1260,10 @@ const loadAccount = async user => {
 
 const showSignedOut = () => {
   currentUser = null;
+  linkedAthleteProfile = null;
+  registeredEventIds = new Set();
+  attendingEvents = [];
+  dashboardEvents = [];
   closeDashboardPopovers();
   document.querySelector('#dashboard-account-email').textContent = '';
   if (adminDashboardLink) adminDashboardLink.hidden = true;
@@ -839,6 +1372,11 @@ if (!supabase) {
         .update({
           username,
           display_name: displayName,
+          full_name: form.elements.full_name.value.trim(),
+          organization: form.elements.organization.value.trim(),
+          phone: form.elements.phone.value.trim(),
+          address: form.elements.address.value.trim(),
+          philippine_region: form.elements.philippine_region.value,
           nationality,
           bio: form.elements.bio.value.trim(),
           home_break: form.elements.home_break.value.trim(),
@@ -886,6 +1424,109 @@ if (!supabase) {
       }
     }
     showNotice('Profile saved.', 'success');
+  });
+
+  passwordUpdateForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const newPassword = passwordUpdateForm.elements.password.value;
+    if (newPassword !== passwordUpdateForm.elements.password_confirmation.value) {
+      showNotice('The new passwords do not match.', 'error');
+      return;
+    }
+    const button = passwordUpdateForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw new Error(error.message);
+      passwordUpdateForm.reset();
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('password_recovery');
+      cleanUrl.hash = 'security';
+      window.history.replaceState({}, '', cleanUrl);
+      showNotice('Password updated successfully.', 'success');
+    } catch (error) {
+      showNotice(`Could not update your password: ${getErrorMessage(error)}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.querySelector('#account-password-reset').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    if (!currentUser?.email) {
+      showNotice('Your signed-in account does not have an email address.', 'error');
+      return;
+    }
+    const recoveryUrl = new URL('dashboards/athlete.html', siteRoot);
+    recoveryUrl.searchParams.set('password_recovery', '1');
+    recoveryUrl.hash = 'security';
+    button.disabled = true;
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(currentUser.email, {
+        redirectTo: recoveryUrl.href
+      });
+      if (error) throw new Error(error.message);
+      showNotice('If your account can receive recovery messages, a password reset link is on its way.', 'success');
+    } catch (error) {
+      showNotice(`Could not send a password reset email: ${getErrorMessage(error)}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  notificationPreferencesForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = notificationPreferencesForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const { data, error } = await supabase
+        .from('member_profiles')
+        .update({
+          notify_events: notificationPreferencesForm.elements.notify_events.checked,
+          notify_rankings: notificationPreferencesForm.elements.notify_rankings.checked
+        })
+        .eq('user_id', currentUser.id)
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      currentProfile = data;
+      showNotice('Notification preferences saved.', 'success');
+    } catch (error) {
+      showNotice(`Could not save notification preferences: ${getErrorMessage(error)}`, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  const accountDeleteDialog = document.querySelector('#account-delete-dialog');
+  const deleteConfirmation = document.querySelector('#account-delete-confirmation');
+  const deleteConfirmButton = document.querySelector('#account-delete-confirm');
+  document.querySelector('#account-delete-open').addEventListener('click', () => {
+    deleteConfirmation.value = '';
+    deleteConfirmButton.disabled = true;
+    accountDeleteDialog.showModal();
+  });
+  deleteConfirmation.addEventListener('input', () => {
+    deleteConfirmButton.disabled = deleteConfirmation.value !== 'DELETE';
+  });
+  deleteConfirmButton.addEventListener('click', async () => {
+    if (deleteConfirmation.value !== 'DELETE') return;
+    deleteConfirmButton.disabled = true;
+    showNotice('Deleting your account and member-owned data…');
+    try {
+      const { data, error } = await supabase.functions.invoke('delete-member-account', {
+        method: 'POST'
+      });
+      if (error) throw new Error(error.message);
+      if (data?.status !== 'deleted') {
+        throw new Error(data?.error || 'The account deletion service returned an unexpected response.');
+      }
+      accountDeleteDialog.close();
+      window.location.replace(new URL('index.html', siteRoot).href);
+    } catch (error) {
+      showNotice(`Could not delete your account: ${getErrorMessage(error)}`, 'error');
+      deleteConfirmButton.disabled = deleteConfirmation.value !== 'DELETE';
+    }
   });
 
   athleteClaimForm.addEventListener('submit', async event => {

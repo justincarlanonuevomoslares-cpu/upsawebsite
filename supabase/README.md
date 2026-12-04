@@ -17,7 +17,7 @@ The prepared architecture covers:
 - Row Level Security
 - Supabase Storage layout
 
-The existing ranking data and ranking-derived athlete profiles remain unchanged. Member account controls are integrated into the Membership page, and the Account header link has been removed.
+The existing ranking data and ranking-derived athlete profiles remain unchanged. Member account controls are in the Athlete Dashboard; account email remains managed by Supabase Auth.
 
 ## Proposed structure
 
@@ -54,7 +54,7 @@ supabase/
 3. Configure the project URL and public anon/publishable key in `supabase/config.js`. The anon key is intended for browser use; never use a service-role key or database password there.
 4. Never place database passwords or service-role keys in this repository.
 5. Enable email/password authentication.
-6. Configure a supported local/deployed site URL and email redirect URLs.
+6. Configure a supported local/deployed site URL and email redirect URLs, including `/dashboards/athlete.html` for dashboard password recovery.
 7. Review the migration drafts with the database administrator.
 8. Review and apply the SQL migration files to a staging project in filename order, including migrations 003 through 006.
 9. Insert or verify the initial admin account and role through a controlled admin process.
@@ -65,7 +65,7 @@ supabase/
 
 ## Member accounts and public profiles
 
-The Membership page combines profile editing with the existing membership plans and application flow. Guests see a surfing-themed banner and separate sign-up/sign-in links; membership content is revealed after authentication. The old `account.html` URL redirects to the account section on Membership. Members can add or remove public Instagram Reel/post links; public profiles embed these through Instagram's embed script. Standalone community profiles use the athlete-profile layout and display the member's saved photos, bio, home break, surf club, social links, theme, and Reels. Official rankings and results appear only for a verified athlete link. Videos are not downloaded, copied, or uploaded to this website.
+The Athlete Dashboard provides profile editing, account security, notification preferences, and Instagram Reel/post links. Members can upload or replace profile and cover images; public profiles embed Instagram links through Instagram's embed script. Standalone community profiles use the athlete-profile layout and display the member's saved photos, bio, home break, surf club, social links, theme, and Reels. Official rankings and results appear only for a verified athlete link. Videos are not downloaded, copied, or uploaded to this website.
 
 The third migration creates separate `member_profiles` and `member_instagram_reels` tables. New profiles are private by default. Row Level Security allows each signed-in member to edit only their own profile and links. Public visitors can read only profiles marked public and the links attached to those profiles. By itself, this migration does not connect accounts to ranking-derived athlete profiles.
 
@@ -201,6 +201,76 @@ Recommended buckets:
 | `athlete-photos` | Verified public athlete photos | Admin; permitted linked player for their own profile |
 | `member-profile-images` | Public member profile and cover images | Authenticated member in their own user-id folder |
 | `event-images` | Published event images | Admin |
+
+## Events, registrations, notifications, and account deletion
+
+Migration `20261203_008_events_notifications_account_security.sql` extends the existing `events` table rather than creating a parallel event system. It adds registration windows (stored as `timestamptz` and displayed in `Asia/Manila`), member account fields, event/ranking notification preferences, private member notifications, and event registrations. Apply it only after migrations 001–007 have been reviewed and tested in staging.
+
+The migration marks existing and future static-list imports as `website_sync`. An event edited or created through the admin event editor is marked `admin`; the old website sync RPC will not overwrite admin-managed event fields. The existing public ranking workbooks and ranking source records are separate from member accounts and remain unchanged.
+
+Event registration is available from `registration.html`. It collects participant details, one event and one division, proof of age, and a signed waiver for participants aged 18 and under. Files are stored in the private `event-registration-documents` bucket; only the owner and administrators can read them. Registrations are submitted only through `register_for_event(...)`: the database derives the user's single verified athlete link and rejects ineligible age/division combinations. Junior surfers may choose Junior Boys/Girls or Open Longboard divisions, but not Open Shortboard; the single Masters division is for ages 40 and above. A unique constraint prevents more than one surfer registration for the same account and event. Member account deletion removes uploaded registration documents and registration records; official ranking and tour history remains in the source dataset.
+
+### Scheduled event notifications
+
+The `scheduled-event-notifications` Edge Function checks a private shared secret and calls the service-role-only `generate_scheduled_event_notifications()` RPC. Notification inserts have unique idempotency keys, so an hourly retry does not duplicate the same event reminder. Deploy the function with the included `supabase/config.toml` setting, which disables gateway JWT verification only for this endpoint; the function itself verifies its 32-byte minimum secret.
+
+1. Apply migration 008 in staging and confirm event publication, notification and document-storage RLS, and registration behavior.
+2. Create a random secret of at least 32 bytes. Store it as an Edge Function secret and as a Supabase Vault secret. Do not commit it or put it in browser code.
+3. Set the function secret and deploy:
+
+   ```sh
+   supabase secrets set UPSA_SCHEDULED_NOTIFICATIONS_SECRET=YOUR_RANDOM_SECRET
+   supabase functions deploy scheduled-event-notifications
+   supabase functions deploy delete-member-account
+   ```
+
+4. As the Supabase project owner, enable `pg_cron`, `pg_net`, and Vault if they are not already enabled. Store the function URL and the *same* shared secret in Vault:
+
+   ```sql
+   select vault.create_secret(
+     'https://PROJECT_REF.supabase.co/functions/v1/scheduled-event-notifications',
+     'upsa-event-notification-url',
+     'UPSA scheduled event notification endpoint'
+   );
+   select vault.create_secret(
+     'YOUR_RANDOM_SECRET',
+     'upsa-event-notification-secret',
+     'Shared secret for UPSA scheduled notification requests'
+   );
+   ```
+
+5. Schedule the hourly job. Do not create a second job with the same name; inspect `cron.job` first and replace the old schedule deliberately if needed:
+
+   ```sql
+   select cron.schedule(
+     'upsa-event-notifications-hourly',
+     '0 * * * *',
+     $job$
+       select net.http_post(
+         url := (
+           select decrypted_secret
+           from vault.decrypted_secrets
+           where name = 'upsa-event-notification-url'
+         ),
+         headers := jsonb_build_object(
+           'Content-Type', 'application/json',
+           'x-upsa-schedule-secret', (
+             select decrypted_secret
+             from vault.decrypted_secrets
+             where name = 'upsa-event-notification-secret'
+           )
+         ),
+         body := '{}'::jsonb
+       );
+     $job$
+   );
+   ```
+
+6. Confirm the job is running by checking `cron.job_run_details` and the Edge Function logs. The function returns the number of newly created notifications. Scheduled reminders are in-app notifications; email/push delivery is not configured.
+
+### Member account deletion
+
+The dashboard calls the `delete-member-account` Edge Function only after an explicit two-step confirmation. The function verifies the caller's Auth token, removes that user's own uploaded member-profile images, then asks Supabase Auth to delete that same user. The existing foreign keys cascade the member profile, claims, verified account link, notifications, and registrations. Official ranking source records and athlete tour history are not deleted. The service-role key is read only from the Edge Function environment and is never shipped to the browser.
 | `news-images` | Published news images | Admin |
 
 Every upload should have a database record. Use size limits and MIME allowlists, such as JPEG, PNG, and WebP, before enabling public buckets. Add malware and moderation review for player uploads. Store original and optimized image versions only when the CDN/storage workflow requires them.
@@ -220,41 +290,13 @@ Recommended bootstrap:
 3. Test public, player, and admin requests in staging.
 4. Keep project-owner access limited to trusted administrators.
 
-## File-by-file implementation plan
+## Current frontend integration
 
-| File | Future role |
-|---|---|
-| `rankings-data.js` | Remains the public source until backend integration is approved |
-| `athlete-data.js` | Keeps the source ranking identities and profile keys used by public pages |
-| `athletes.js` | Renders the ranking directory and overlays approved public names and photos |
-| `athlete-profile.js` | Renders source rankings with approved member profile details and social links |
-| `rankings.js` | Later fetch ranking entries while preserving table rendering and pagination |
-| `events.html` / `script.js` | Later load published events behind the existing filter interface |
-| `news.js` / `news.html` / `news-story.html` | Later migrate to published articles while preserving slugs and article URLs |
-| `membership/membership.html` / `account.js` | Membership plans and profile editing, shown after authentication |
-| `membership/signup.html` / `membership/signin.html` / `membership-auth.js` | Separate account creation, sign-in, password reset, and redirect handling |
-| `admin.html` / `admin.js` | Admin-only membership inbox and athlete-claim review |
-| `supabase/functions/google-membership-sync/index.ts` | Secret-protected Google Forms response ingestion |
-| `supabase/google-apps-script/Code.gs` | New-response sync and safe backfill from Forms response sheets |
-| `countries.js` | Country/territory labels and flag emoji for member profiles |
-| `account.html` | Redirects to the account section of the Membership page |
-| `member-profile.html` / `member-profile.js` | Public member profiles; approved athlete links redirect to the official athlete profile |
-| `instagram-embeds.js` | Shared Instagram embed loader for public member and athlete profiles |
-| `supabase/client.js` / `supabase/config.js` | Browser Supabase client and public project configuration |
-| `supabase/migrations/` | Apply only after database review and staging validation |
-| `supabase/seed/historical-ranking-audit.json` | Reference and validation seed inventory |
-| `supabase/scripts/` | Repeatable source parser and migration validation |
+- Public rankings continue to use the 2022–2026 Excel workbooks. Ranking categories display vertically, and the season pages provide a cross-year search for athlete name, Athlete ID, and verified public homebreak. Public homebreak lookup follows the existing row-level security policies; private member profiles are not searched or exposed.
+- Event listings load published events from Supabase and preserve the existing static cards as a fallback. Event detail and listing registration buttons open the participant registration form. The `register_for_event(...)` RPC enforces the verified-athlete link, registration window, division eligibility, and one-surfer-per-account/event limit in the database.
+- The Athlete Dashboard displays attending/upcoming events, the latest official rankings, notifications, profile details, password recovery/update controls, and account deletion. Account deletion is handled by the `delete-member-account` Edge Function; official tour ranking history is retained.
+- The Admin Dashboard can create, edit, publish, and delete events, inspect registrations, and export registration records. Static website event sync does not overwrite admin-managed events.
+- The admin dashboard can sync ranking data to Supabase, but public rankings remain sourced from the workbook files. Do not remove or rewrite the workbooks as part of the database sync.
+- News pages remain on their existing static data source; no news migration is included here.
 
-## Later frontend integration
-
-Keep current JavaScript data sources until backend integration is explicitly approved.
-
-After approval:
-
-1. Add a Supabase client only to pages selected for migration.
-2. Create read-only repository functions for rankings and athlete profiles.
-3. Keep the existing profile URL format working during transition.
-4. Prefer server-verified or view-based public reads.
-5. Feature a database source behind the existing frontend interfaces.
-6. Preserve the current identity safeguards and name-only profile behavior.
-7. Keep no service-role key in browser code.
+The browser uses only the Supabase URL and public anon key configured in `supabase/config.js`. Never put a service-role key in website code. Preserve the existing identity safeguards and public profile URL format in future changes.

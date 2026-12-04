@@ -2,6 +2,17 @@ import { supabase } from './supabase/client.js';
 
 const siteRoot = new URL('./', import.meta.url);
 const membershipUrl = new URL('membership/membership.html#membership-account', siteRoot).href;
+const requestedReturnTo = new URLSearchParams(window.location.search).get('return_to');
+const returnToUrl = (() => {
+  if (!requestedReturnTo) return null;
+  try {
+    const url = new URL(requestedReturnTo, siteRoot);
+    if (url.origin !== siteRoot.origin || !url.pathname.startsWith(siteRoot.pathname)) return null;
+    return url;
+  } catch {
+    return null;
+  }
+})();
 const formPanel = document.querySelector('#auth-form-panel');
 const setupPanel = document.querySelector('#backend-setup');
 const notice = document.querySelector('#auth-notice');
@@ -64,7 +75,7 @@ if (!supabase) {
   formPanel.hidden = true;
 } else {
   supabase.auth.onAuthStateChange((event, session) => {
-    if (event === 'INITIAL_SESSION' && session) {
+    if (event === 'INITIAL_SESSION' && session && !returnToUrl) {
       getDashboardUrl().then(dashboardUrl => {
         openDashboard(dashboardUrl, null);
       }).catch(error => {
@@ -87,13 +98,18 @@ if (!supabase) {
           password: signupForm.elements.password.value,
           options: {
             data: { display_name: signupForm.elements.display_name.value.trim() },
-            emailRedirectTo: membershipUrl
+            emailRedirectTo: returnToUrl?.href || membershipUrl
           }
         });
         if (error) throw error;
 
         signupForm.reset();
         if (data.session) {
+          if (returnToUrl) {
+            closeDashboardTab(dashboardTab);
+            window.location.replace(returnToUrl.href);
+            return;
+          }
           showNotice('Account created. Opening your dashboard…', 'success');
           try {
             openDashboard(await getDashboardUrl(), dashboardTab);
@@ -138,6 +154,12 @@ if (!supabase) {
         if (signInError) {
           closeDashboardTab(dashboardTab);
           showNotice(`Could not sign in: ${getErrorMessage(signInError)}`, 'error');
+          return;
+        }
+
+        if (returnToUrl) {
+          closeDashboardTab(dashboardTab);
+          window.location.replace(returnToUrl.href);
           return;
         }
 

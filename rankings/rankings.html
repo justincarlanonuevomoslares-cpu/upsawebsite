@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../styles.css?v=rankings-year-panels-20261204-3">
 </head>
 <body>
   <header class="site-header inner-header">
@@ -31,17 +31,45 @@
         <p>As the official National Sports Association for surfing, UPSA is responsible for selecting the National Surfing Team across divisions, categories, and age brackets.</p>
       </div>
     </section>
+    <section class="ranking-leaders section" aria-labelledby="ranking-leaders-title">
+      <div class="section-heading">
+        <div><span id="ranking-leader-season">Current season standings</span><h2 id="ranking-leaders-title">Open Shortboard<br>Top 5</h2></div>
+        <p>See the top five surfers in each open shortboard division, ranked by their total accumulated points.</p>
+      </div>
+      <div class="ranking-leader-grid" id="ranking-leader-grid"></div>
+      <p class="ranking-leader-photo-note">Verified athlete portraits are shown when available; initials are used when no public photo is on file.</p>
+    </section>
     <section class="rankings-years section">
       <div class="section-heading">
         <div><span>Official standings</span><h2>Pilipinas Surfing<br>National Tour</h2></div>
-        <p>Choose a tour year to see the division standings and points earned across its event legs.</p>
+        <p>Choose a tour year to open its full division standings and points earned across the event legs.</p>
       </div>
       <div class="ranking-year-grid">
-        <a class="ranking-year-card ranking-year-current" href="2026-tour.html"><span>01 / Current season</span><strong>2026</strong><b>Pilipinas Surfing<br>National Tour</b><i>View rankings ↗</i></a>
-        <a class="ranking-year-card" href="2025-tour.html"><span>02 / Tour archive</span><strong>2025</strong><b>Pilipinas Surfing<br>National Tour</b><i>View rankings ↗</i></a>
-        <a class="ranking-year-card" href="2024-tour.html"><span>03 / Tour archive</span><strong>2024</strong><b>Pilipinas Surfing<br>National Tour</b><i>View rankings ↗</i></a>
-        <a class="ranking-year-card" href="2023-tour.html"><span>04 / Tour archive</span><strong>2023</strong><b>Pilipinas Surfing<br>National Tour</b><i>View rankings ↗</i></a>
-        <a class="ranking-year-card" href="2022-tour.html"><span>05 / Tour archive</span><strong>2022</strong><b>Pilipinas Surfing<br>National Tour</b><i>View rankings ↗</i></a>
+        <a class="ranking-year-card ranking-year-current ranking-year-2026" href="2026-tour.html">
+          <span>Current season</span><strong>2026</strong><b>Pilipinas Surfing National Tour</b>
+          <p>Official division standings and accumulated event-leg points for the 2026 season.</p>
+          <i>View rankings <span aria-hidden="true">↗</span></i>
+        </a>
+        <a class="ranking-year-card ranking-year-2025" href="2025-tour.html">
+          <span>Tour archive</span><strong>2025</strong><b>Pilipinas Surfing National Tour</b>
+          <p>Official division standings and accumulated event-leg points from the 2025 season.</p>
+          <i>View rankings <span aria-hidden="true">↗</span></i>
+        </a>
+        <a class="ranking-year-card ranking-year-2024" href="2024-tour.html">
+          <span>Tour archive</span><strong>2024</strong><b>Pilipinas Surfing National Tour</b>
+          <p>Official division standings and accumulated event-leg points from the 2024 season.</p>
+          <i>View rankings <span aria-hidden="true">↗</span></i>
+        </a>
+        <a class="ranking-year-card ranking-year-2023" href="2023-tour.html">
+          <span>Tour archive</span><strong>2023</strong><b>Pilipinas Surfing National Tour</b>
+          <p>Official division standings and accumulated event-leg points from the 2023 season.</p>
+          <i>View rankings <span aria-hidden="true">↗</span></i>
+        </a>
+        <a class="ranking-year-card ranking-year-2022" href="2022-tour.html">
+          <span>Tour archive</span><strong>2022</strong><b>Pilipinas Surfing National Tour</b>
+          <p>Official division standings and accumulated event-leg points from the 2022 season.</p>
+          <i>View rankings <span aria-hidden="true">↗</span></i>
+        </a>
       </div>
     </section>
     <section class="rankings-partner">
@@ -62,6 +90,11 @@
     </div></div>
     <div class="footer-bottom"><span>© 2026 UPSA</span><span>Made for Philippine surfing</span></div>
   </footer>
+  <script src="../supabase/config.js"></script>
+  <script src="../vendor/xlsx.full.min.js"></script>
+  <script src="../rankings-data.js?v=20261204-1"></script>
+  <script src="../athlete-data.js?v=20261204-1"></script>
+  <script src="../rankings.js?v=20261204-2"></script>
   <script src="../script.js"></script>
 </body>
 </html>

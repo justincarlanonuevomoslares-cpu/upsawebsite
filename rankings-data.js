@@ -67,7 +67,10 @@
           if (/^total points/i.test(label)) return tableHeaders.findIndex(value => value === 'Overall Points');
           if (/^leg\s+\d+$/i.test(label)) return tableHeaders.findIndex(value => value === label);
           if (/carry\s*over|carryover/i.test(label)) return tableHeaders.findIndex(value => value === 'Carryover Points');
-          return -1;
+          const normalizedLabel = label.toLocaleLowerCase().replace(/[\s_-]+/g, '');
+          return tableHeaders.findIndex(value =>
+            value.toLocaleLowerCase().replace(/[\s_-]+/g, '') === normalizedLabel
+          );
         });
         if (columnIndexes.some(index => index < 0)) {
           throw new Error(`The ${year} ${sheetName} sheet is missing a required ranking column.`);

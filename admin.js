@@ -15,9 +15,18 @@ const refreshAllButton = document.querySelector('#admin-refresh-all');
 const adminNavItems = [...document.querySelectorAll('[data-admin-view]')];
 const adminPanels = [...document.querySelectorAll('[data-admin-panel]')];
 const homeUrl = new URL('../index.html', window.location.href);
+const eventForm = document.querySelector('#admin-event-form');
+const eventList = document.querySelector('#admin-event-list');
+const eventStatus = document.querySelector('#admin-events-status');
+const registrationSelect = document.querySelector('#admin-registration-event');
+const registrationBody = document.querySelector('#admin-registration-body');
+const registrationEmpty = document.querySelector('#admin-registration-empty');
+const exportRegistrationsButton = document.querySelector('#admin-export-registrations');
 let applications = [];
 let athleteClaims = [];
 let memberProfiles = new Map();
+let managedEvents = [];
+let currentRegistrations = [];
 
 const getErrorMessage = error => {
   if (error instanceof Error) return error.message;
@@ -404,6 +413,359 @@ const createAdminDataMessage = message => {
   return paragraph;
 };
 
+const setEventStatus = (message, kind = 'info') => {
+  eventStatus.textContent = message;
+  eventStatus.className = `member-account-notice ${kind}`;
+};
+
+const dateTimeForInput = value => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}T${values.hour}:${values.minute}`;
+};
+
+const dateTimeFromInput = value => value ? new Date(`${value}:00+08:00`).toISOString() : null;
+
+const safeHttpsUrl = (value, label) => {
+  if (!value) return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${label} must be a valid https:// URL.`);
+  }
+  if (url.protocol !== 'https:') throw new Error(`${label} must use https://.`);
+  return url.href;
+};
+
+const clearAdminEventForm = () => {
+  eventForm.reset();
+  eventForm.elements.id.value = '';
+  eventForm.elements.publication_status.value = 'draft';
+  document.querySelector('#admin-event-save').textContent = 'Save event';
+};
+
+const populateAdminEventForm = event => {
+  eventForm.elements.id.value = event.id;
+  eventForm.elements.name.value = event.name;
+  eventForm.elements.slug.value = event.slug;
+  eventForm.elements.location.value = event.location || '';
+  eventForm.elements.category.value = event.category || '';
+  eventForm.elements.start_date.value = event.start_date || '';
+  eventForm.elements.end_date.value = event.end_date || '';
+  eventForm.elements.registration_opens_at.value = dateTimeForInput(event.registration_opens_at);
+  eventForm.elements.registration_closes_at.value = dateTimeForInput(event.registration_closes_at);
+  eventForm.elements.featured_image_path.value = event.featured_image_path || '';
+  eventForm.elements.external_url.value = event.external_url || '';
+  eventForm.elements.publication_status.value = event.publication_status;
+  eventForm.elements.description.value = event.description || '';
+  document.querySelector('#admin-event-save').textContent = 'Update event';
+  eventForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+const renderManagedEvent = event => {
+  const card = document.createElement('article');
+  card.className = 'admin-event-item';
+  const details = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = event.name;
+  const meta = document.createElement('p');
+  meta.textContent = [
+    event.publication_status,
+    event.category || 'Uncategorized',
+    event.start_date || 'Date not set',
+    event.registration_opens_at ? `Registration opens ${dateTimeForInput(event.registration_opens_at).replace('T', ' ')}` : 'Registration dates not set'
+  ].join(' · ');
+  details.append(title, meta);
+
+  const actions = document.createElement('div');
+  actions.className = 'admin-event-actions';
+  if (event.publication_status === 'published') {
+    const publicLink = document.createElement('a');
+    publicLink.href = new URL(`../event.html?slug=${encodeURIComponent(event.slug)}`, window.location.href).href;
+    publicLink.target = '_blank';
+    publicLink.rel = 'noopener noreferrer';
+    publicLink.textContent = 'View';
+    actions.append(publicLink);
+  }
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'member-secondary-button';
+  edit.textContent = 'Edit';
+  edit.addEventListener('click', () => populateAdminEventForm(event));
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'admin-reject-button';
+  remove.textContent = 'Delete';
+  remove.addEventListener('click', async () => {
+    if (!window.confirm(`Permanently delete "${event.name}" and its registrations?`)) return;
+    remove.disabled = true;
+    try {
+      const { error } = await supabase.from('events').delete().eq('id', event.id);
+      if (error) throw new Error(error.message);
+      if (registrationSelect.value === event.id) {
+        registrationSelect.value = '';
+        currentRegistrations = [];
+        renderRegistrations();
+      }
+      try {
+        await loadAdminEvents();
+        setEventStatus('Event and its registrations deleted.', 'success');
+      } catch (error) {
+        setEventStatus(`Event deleted, but the event list could not be refreshed: ${getErrorMessage(error)}`, 'error');
+      }
+    } catch (error) {
+      setEventStatus(`Could not delete the event: ${getErrorMessage(error)}`, 'error');
+    } finally {
+      remove.disabled = false;
+    }
+  });
+  actions.append(edit, remove);
+  card.append(details, actions);
+  return card;
+};
+
+const renderRegistrations = memberNames => {
+  registrationBody.replaceChildren();
+  currentRegistrations.forEach(registration => {
+    const row = document.createElement('tr');
+    row.append(createCell(formatDate(registration.registered_at)));
+    row.append(createCell(registration.source_athlete_id));
+
+    const participantCell = document.createElement('td');
+    const participantDetails = document.createElement('details');
+    const participantSummary = document.createElement('summary');
+    participantSummary.textContent = `${registration.participant_name} · ${registration.division.replace(/_/g, ' ')}`;
+    participantDetails.append(participantSummary);
+    const participantInfo = document.createElement('p');
+    participantInfo.textContent = [
+      `Address: ${registration.participant_address}`,
+      `Home break: ${registration.participant_home_break || '—'}`,
+      `Date of birth: ${registration.participant_birth_date}`,
+      `Gender: ${registration.participant_gender}`,
+      `Contact: ${registration.participant_contact_number}`,
+      `Email: ${registration.participant_email}`,
+      `Shirt size: ${registration.participant_shirt_size}`
+    ].join('\n');
+    participantDetails.append(participantInfo);
+
+    const documents = document.createElement('div');
+    documents.className = 'admin-registration-documents';
+    [
+      ['Age proof', registration.age_proof_path],
+      ['Minor waiver', registration.minor_waiver_path]
+    ].filter(([, path]) => path).forEach(([label, path]) => {
+      const linkButton = document.createElement('button');
+      linkButton.type = 'button';
+      linkButton.className = 'member-secondary-button';
+      linkButton.textContent = `View ${label}`;
+      linkButton.addEventListener('click', async () => {
+        linkButton.disabled = true;
+        try {
+          const { data, error } = await supabase.storage
+            .from('event-registration-documents')
+            .createSignedUrl(path, 60);
+          if (error) throw new Error(error.message);
+          window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+        } catch (error) {
+          setEventStatus(`Could not open ${label.toLowerCase()}: ${getErrorMessage(error)}`, 'error');
+        } finally {
+          linkButton.disabled = false;
+        }
+      });
+      documents.append(linkButton);
+    });
+    participantDetails.append(documents);
+    participantCell.append(participantDetails);
+    row.append(participantCell);
+
+    const profileCell = document.createElement('td');
+    const profileLink = document.createElement('a');
+    profileLink.href = new URL(`../athlete-profile.html?athlete=${encodeURIComponent(registration.athlete_profile_key)}`, window.location.href).href;
+    profileLink.target = '_blank';
+    profileLink.rel = 'noopener noreferrer';
+    profileLink.textContent = 'View profile';
+    profileCell.append(profileLink);
+    row.append(profileCell);
+
+    const memberUserId = document.createElement('td');
+    memberUserId.textContent = memberNames?.get(registration.member_user_id) || registration.member_user_id;
+    row.append(memberUserId);
+    row.append(createCell(registration.status));
+    registrationBody.append(row);
+  });
+  registrationEmpty.hidden = currentRegistrations.length > 0;
+  registrationEmpty.textContent = currentRegistrations.length
+    ? ''
+    : 'No registrations have been recorded for this event.';
+  exportRegistrationsButton.disabled = currentRegistrations.length === 0;
+};
+
+const loadAdminRegistrations = async eventId => {
+  if (!eventId) {
+    currentRegistrations = [];
+    renderRegistrations();
+    return;
+  }
+  const { data, error } = await supabase
+    .from('event_registrations')
+    .select('id, member_user_id, source_athlete_id, athlete_profile_key, participant_name, participant_address, participant_home_break, participant_birth_date, participant_gender, participant_contact_number, participant_email, participant_shirt_size, division, age_proof_path, minor_waiver_path, registered_at, status')
+    .eq('event_id', eventId)
+    .order('registered_at', { ascending: false });
+  if (error) throw new Error(`Could not load event registrations: ${error.message}`);
+  currentRegistrations = data || [];
+  const userIds = [...new Set(currentRegistrations.map(registration => registration.member_user_id))];
+  const memberNames = new Map();
+  if (userIds.length) {
+    const { data: profiles, error: profilesError } = await supabase
+      .from('member_profiles')
+      .select('user_id, display_name')
+      .in('user_id', userIds);
+    if (profilesError) throw new Error(`Could not load registered member names: ${profilesError.message}`);
+    profiles.forEach(profile => memberNames.set(profile.user_id, profile.display_name));
+  }
+  renderRegistrations(memberNames);
+};
+
+const loadAdminEvents = async () => {
+  const selectedEventId = registrationSelect.value;
+  const { data, error } = await supabase
+    .from('events')
+    .select('id, name, slug, description, location, start_date, end_date, category, featured_image_path, external_url, publication_status, registration_opens_at, registration_closes_at, source_type')
+    .order('updated_at', { ascending: false });
+  if (error) throw new Error(`Could not load events. Apply migration 008 if this is a new database: ${error.message}`);
+  managedEvents = data || [];
+  eventList.replaceChildren(...managedEvents.map(renderManagedEvent));
+  registrationSelect.replaceChildren(new Option('Select an event', ''));
+  managedEvents.forEach(event => registrationSelect.append(new Option(event.name, event.id)));
+  if (managedEvents.some(event => event.id === selectedEventId)) {
+    registrationSelect.value = selectedEventId;
+    await loadAdminRegistrations(selectedEventId);
+  } else {
+    currentRegistrations = [];
+    renderRegistrations();
+  }
+  setEventStatus(`${managedEvents.length} events loaded.`, 'success');
+};
+
+const saveAdminEvent = async event => {
+  event.preventDefault();
+  const button = document.querySelector('#admin-event-save');
+  const values = eventForm.elements;
+  const slug = values.slug.value.trim();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    setEventStatus('Use a lowercase event slug with words separated by hyphens.', 'error');
+    return;
+  }
+  if (values.registration_opens_at.value && !values.registration_closes_at.value
+      || values.registration_closes_at.value && !values.registration_opens_at.value) {
+    setEventStatus('Set both registration opening and closing times, or leave both empty.', 'error');
+    return;
+  }
+  if (values.registration_opens_at.value
+      && new Date(`${values.registration_opens_at.value}:00+08:00`)
+        >= new Date(`${values.registration_closes_at.value}:00+08:00`)) {
+    setEventStatus('Registration must close after it opens.', 'error');
+    return;
+  }
+  if (values.start_date.value && values.end_date.value && values.end_date.value < values.start_date.value) {
+    setEventStatus('The event end date must be on or after its start date.', 'error');
+    return;
+  }
+
+  let featuredImage;
+  let externalUrl;
+  try {
+    featuredImage = safeHttpsUrl(values.featured_image_path.value.trim(), 'Banner image');
+    externalUrl = safeHttpsUrl(values.external_url.value.trim(), 'External information link');
+  } catch (error) {
+    setEventStatus(getErrorMessage(error), 'error');
+    return;
+  }
+
+  const record = {
+    name: values.name.value.trim(),
+    slug,
+    description: values.description.value.trim(),
+    location: values.location.value.trim(),
+    start_date: values.start_date.value || null,
+    end_date: values.end_date.value || null,
+    category: values.category.value.trim(),
+    featured_image_path: featuredImage,
+    external_url: externalUrl,
+    publication_status: values.publication_status.value,
+    registration_opens_at: dateTimeFromInput(values.registration_opens_at.value),
+    registration_closes_at: dateTimeFromInput(values.registration_closes_at.value),
+    timezone: 'Asia/Manila',
+    source_type: 'admin'
+  };
+  button.disabled = true;
+  try {
+    const existingId = values.id.value;
+    const result = existingId
+      ? await supabase.from('events').update(record).eq('id', existingId).select('id').single()
+      : await supabase.from('events').insert(record).select('id').single();
+    if (result.error) throw new Error(result.error.message);
+    clearAdminEventForm();
+    setEventStatus(existingId ? 'Event updated.' : 'Event created.', 'success');
+    try {
+      await loadAdminEvents();
+    } catch (error) {
+      setEventStatus(`Event saved, but the event list could not be refreshed: ${getErrorMessage(error)}`, 'error');
+    }
+  } catch (error) {
+    setEventStatus(`Could not save event: ${getErrorMessage(error)}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+};
+
+const exportAdminRegistrations = () => {
+  const event = managedEvents.find(item => item.id === registrationSelect.value);
+  if (!event || !currentRegistrations.length) return;
+  const rows = [
+    ['Event', 'Athlete ID', 'Athlete profile key', 'Member user ID', 'Participant name', 'Address', 'Home break', 'Date of birth', 'Gender', 'Contact number', 'Email', 'Shirt size', 'Division', 'Registered at', 'Status'],
+    ...currentRegistrations.map(registration => [
+      event.name,
+      registration.source_athlete_id,
+      registration.athlete_profile_key,
+      registration.member_user_id,
+      registration.participant_name,
+      registration.participant_address,
+      registration.participant_home_break,
+      registration.participant_birth_date,
+      registration.participant_gender,
+      registration.participant_contact_number,
+      registration.participant_email,
+      registration.participant_shirt_size,
+      registration.division,
+      registration.registered_at,
+      registration.status
+    ])
+  ];
+  const csv = rows.map(row => row.map(value => {
+    const safeValue = String(value ?? '').replace(/^[=+\-@]/, "'$&");
+    return `"${safeValue.replace(/"/g, '""')}"`;
+  }).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${event.slug}-registrations.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+};
+
 const loadAdminData = async () => {
   showNotice('Loading administration records…');
   const [applicationsResult, claimsResult] = await Promise.all([
@@ -515,6 +877,11 @@ const showAdminDashboard = async user => {
     recordLoadError = getErrorMessage(error);
   }
   const syncSucceeded = await syncWebsiteData('automatic');
+  try {
+    await loadAdminEvents();
+  } catch (error) {
+    setEventStatus(getErrorMessage(error), 'error');
+  }
   if (recordLoadError) {
     const syncStatus = syncSucceeded
       ? 'Website data sync completed.'
@@ -527,6 +894,11 @@ const refreshAdminData = async button => {
   button.disabled = true;
   try {
     await loadAdminData();
+    try {
+      await loadAdminEvents();
+    } catch (error) {
+      setEventStatus(getErrorMessage(error), 'error');
+    }
   } catch (error) {
     showNotice(`Could not refresh administration data: ${getErrorMessage(error)}`, 'error');
   } finally {
@@ -538,7 +910,12 @@ if (!supabase) {
   window.location.replace(homeUrl.href);
 } else {
   adminNavItems.forEach(item => {
-    item.addEventListener('click', () => setAdminView(item.dataset.adminView));
+    item.addEventListener('click', () => {
+      setAdminView(item.dataset.adminView);
+      if (item.dataset.adminView === 'events') {
+        loadAdminEvents().catch(error => setEventStatus(getErrorMessage(error), 'error'));
+      }
+    });
   });
 
   document.querySelector('#admin-signout').addEventListener('click', event => {
@@ -556,6 +933,24 @@ if (!supabase) {
   refreshAllButton.addEventListener('click', () => refreshAdminData(refreshAllButton));
 
   dashboardDataSyncButton.addEventListener('click', () => syncWebsiteData('manual'));
+  eventForm.addEventListener('submit', saveAdminEvent);
+  document.querySelector('#admin-event-clear').addEventListener('click', clearAdminEventForm);
+  document.querySelector('#admin-refresh-events').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await loadAdminEvents();
+    } catch (error) {
+      setEventStatus(getErrorMessage(error), 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+  registrationSelect.addEventListener('change', () => {
+    loadAdminRegistrations(registrationSelect.value)
+      .catch(error => setEventStatus(getErrorMessage(error), 'error'));
+  });
+  exportRegistrationsButton.addEventListener('click', exportAdminRegistrations);
 
   document.querySelector('#admin-refresh').addEventListener('click', async () => {
     await refreshAdminData(document.querySelector('#admin-refresh'));

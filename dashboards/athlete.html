@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../styles.css?v=athlete-dashboard-20261125-7">
+  <link rel="stylesheet" href="../styles.css?v=athlete-dashboard-20261204-10">
 </head>
 <body class="athlete-dashboard-body">
   <div class="athlete-dashboard-app">
@@ -29,8 +29,10 @@
           <p id="dashboard-search-status" role="status" aria-live="polite"></p>
         </form>
         <section class="dashboard-popover dashboard-notification-popover" id="dashboard-notifications-popover" aria-label="Notifications" hidden>
-          <h2>Notifications</h2>
-          <p id="dashboard-notification-message">You’re all caught up.</p>
+          <div class="dashboard-notification-heading"><h2>Notifications</h2><button id="dashboard-mark-all-read" type="button">Mark all read</button></div>
+          <p id="dashboard-notification-message" hidden></p>
+          <ul class="dashboard-notification-list" id="dashboard-notification-list"></ul>
+          <p class="dashboard-notification-empty" id="dashboard-notification-empty">You’re all caught up.</p>
         </section>
         <section class="dashboard-popover dashboard-account-popover" id="dashboard-account-popover" aria-label="Account options" hidden>
           <p id="dashboard-account-email"></p>
@@ -47,10 +49,6 @@
         <button type="button" class="dashboard-nav-item" data-dashboard-view="rankings"><span aria-hidden="true">♜</span> Rankings</button>
         <button type="button" class="dashboard-nav-item" data-dashboard-view="account"><span aria-hidden="true">●</span> Account</button>
       </nav>
-      <div class="dashboard-upgrade">
-        <p>Choose a UPSA membership plan to stay competition-ready.</p>
-        <a href="../membership/membership.html#membership-plans" aria-label="Explore membership plans">Upgrade <span aria-hidden="true">↗</span></a>
-      </div>
     </aside>
 
     <main class="athlete-dashboard-main">
@@ -80,6 +78,7 @@
       <section class="dashboard-view active" id="dashboard-view-dashboard" data-dashboard-panel="dashboard">
         <article class="dashboard-welcome">
           <div>
+            <span class="dashboard-welcome-kicker">UPSA Athlete Dashboard</span>
             <h1 id="dashboard-welcome-name">Hey John! <span aria-hidden="true">🎉</span></h1>
             <p>View published UPSA events and the latest official rankings.</p>
           </div>
@@ -87,37 +86,66 @@
         </article>
 
         <section class="dashboard-section">
+          <div class="dashboard-section-heading"><h2>Quick Updates</h2><button class="dashboard-text-action" type="button" data-open-dashboard-view="events">View events and rankings <span>→</span></button></div>
+          <div class="dashboard-quick-updates" id="dashboard-quick-updates" aria-live="polite">
+            <p class="dashboard-data-empty">Loading your latest updates…</p>
+          </div>
+        </section>
+
+        <section class="dashboard-section">
+          <div class="dashboard-section-heading"><h2>Attending Events</h2><a href="#" data-open-dashboard-view="events">View all <span>→</span></a></div>
+          <div class="dashboard-event-grid" id="dashboard-home-attending-events" aria-live="polite">
+            <p class="dashboard-data-empty">Loading your registrations…</p>
+          </div>
+        </section>
+
+        <section class="dashboard-section">
           <div class="dashboard-section-heading"><h2>Upcoming Events</h2><a href="#" data-open-dashboard-view="events">View all <span>→</span></a></div>
-          <div class="dashboard-event-grid" id="dashboard-home-events" aria-live="polite">
+          <div class="dashboard-event-grid" id="dashboard-home-upcoming-events" aria-live="polite">
             <p class="dashboard-data-empty">Loading published events…</p>
           </div>
         </section>
 
         <section class="dashboard-section">
-          <div class="dashboard-section-heading"><h2>Rankings</h2><a href="#" data-open-dashboard-view="rankings">View all <span>→</span></a></div>
+          <div class="dashboard-section-heading"><h2>Top 5 Rankings</h2><a href="#" data-open-dashboard-view="rankings">View all <span>→</span></a></div>
           <h3 class="dashboard-season-title" id="dashboard-home-season">Loading official rankings…</h3>
           <p class="dashboard-ranking-source" id="dashboard-home-ranking-source" role="status"></p>
+          <label class="dashboard-division-picker" for="dashboard-home-division">Division<select id="dashboard-home-division"></select></label>
           <div id="dashboard-home-rankings" aria-live="polite"></div>
         </section>
       </section>
 
       <section class="dashboard-view" id="dashboard-view-events" data-dashboard-panel="events">
-        <h1 class="dashboard-page-title">Upcoming Events</h1>
-        <div class="dashboard-event-grid" id="dashboard-all-events" aria-live="polite">
+        <h1 class="dashboard-page-title">Events</h1>
+        <section class="dashboard-section"><div class="dashboard-section-heading"><h2>Attending Events</h2></div>
+        <div class="dashboard-event-grid" id="dashboard-attending-events" aria-live="polite">
+          <p class="dashboard-data-empty">Loading your registrations…</p>
+        </div></section>
+        <section class="dashboard-section"><div class="dashboard-section-heading"><h2>Upcoming Events</h2></div>
+        <div class="dashboard-event-grid" id="dashboard-upcoming-events" aria-live="polite">
           <p class="dashboard-data-empty">Loading published events…</p>
-        </div>
+        </div></section>
       </section>
 
       <section class="dashboard-view" id="dashboard-view-rankings" data-dashboard-panel="rankings">
         <h1 class="dashboard-page-title" id="dashboard-rankings-title">Official Rankings</h1>
         <p class="dashboard-ranking-source" id="dashboard-all-ranking-source" role="status"></p>
+        <div class="dashboard-ranking-filters">
+          <label class="dashboard-division-picker" for="dashboard-all-season">Season<select id="dashboard-all-season"></select></label>
+          <label class="dashboard-division-picker" for="dashboard-all-division">Division<select id="dashboard-all-division"></select></label>
+        </div>
         <div id="dashboard-all-rankings" aria-live="polite">
           <p class="dashboard-data-empty">Loading official rankings…</p>
         </div>
       </section>
 
       <section class="dashboard-view" id="dashboard-view-account" data-dashboard-panel="account">
-        <div class="dashboard-account-tabs" role="tablist"><button type="button" class="active">Account</button><button type="button">Security</button><button type="button">Notifications</button></div>
+        <div class="dashboard-account-tabs" role="tablist" aria-label="Account settings">
+          <button type="button" class="active" role="tab" id="account-tab-account" aria-controls="account-panel-account" aria-selected="true" data-account-tab="account">Account</button>
+          <button type="button" role="tab" id="account-tab-security" aria-controls="account-panel-security" aria-selected="false" tabindex="-1" data-account-tab="security">Security</button>
+          <button type="button" role="tab" id="account-tab-notifications" aria-controls="account-panel-notifications" aria-selected="false" tabindex="-1" data-account-tab="notifications">Notifications</button>
+        </div>
+        <section class="dashboard-account-panel active" id="account-panel-account" role="tabpanel" aria-labelledby="account-tab-account" data-account-panel="account">
         <section class="member-editor" id="profile-editor" hidden aria-labelledby="member-editor-title">
         <div class="member-editor-toolbar">
           <div class="member-account-heading">
@@ -140,6 +168,31 @@
             <div>
               <label for="profile-display-name">Display name</label>
               <input id="profile-display-name" name="display_name" type="text" maxlength="80" required>
+            </div>
+            <div>
+              <label for="profile-full-name">Full name</label>
+              <input id="profile-full-name" name="full_name" type="text" maxlength="160" autocomplete="name">
+            </div>
+            <div>
+              <label for="profile-account-email">Email address</label>
+              <input id="profile-account-email" type="email" readonly aria-describedby="profile-email-note">
+              <small id="profile-email-note">Email is managed by your UPSA sign-in account.</small>
+            </div>
+            <div>
+              <label for="profile-organization">Organization</label>
+              <input id="profile-organization" name="organization" type="text" maxlength="160">
+            </div>
+            <div>
+              <label for="profile-phone">Phone number</label>
+              <input id="profile-phone" name="phone" type="tel" maxlength="80" autocomplete="tel">
+            </div>
+            <div class="member-form-wide">
+              <label for="profile-address">Address</label>
+              <textarea id="profile-address" name="address" rows="2" maxlength="500" autocomplete="street-address"></textarea>
+            </div>
+            <div>
+              <label for="profile-region">Philippine region</label>
+              <select id="profile-region" name="philippine_region"><option value="">Select a region</option><option value="Luzon">Luzon</option><option value="Visayas">Visayas</option><option value="Mindanao">Mindanao</option></select>
             </div>
             <div>
               <label for="profile-nationality">Nationality</label>
@@ -224,13 +277,54 @@
           <p class="member-reel-empty" id="reel-empty">You haven't added any Reels yet.</p>
           <ul class="member-reel-list" id="reel-list"></ul>
         </section>
+        </section>
+
+        <section class="dashboard-account-panel" id="account-panel-security" role="tabpanel" aria-labelledby="account-tab-security" data-account-panel="security" hidden>
+          <section class="member-editor">
+            <div class="member-account-heading"><span>Account security</span><h2>Protect your account</h2><p>Change your password, request a recovery link, or permanently delete this member account.</p></div>
+            <form class="member-form" id="password-update-form">
+              <label for="account-new-password">New password</label>
+              <input id="account-new-password" name="password" type="password" minlength="8" autocomplete="new-password" required>
+              <label for="account-confirm-password">Confirm new password</label>
+              <input id="account-confirm-password" name="password_confirmation" type="password" minlength="8" autocomplete="new-password" required>
+              <button type="submit">Update password <span>↗</span></button>
+            </form>
+            <button class="member-text-button" id="account-password-reset" type="button">Email me a password reset link</button>
+            <section class="member-account-setup account-delete-section" aria-labelledby="account-delete-title">
+              <h3 id="account-delete-title">Delete account</h3>
+              <p>Deleting your account permanently removes your member profile, uploaded profile photos and registration documents, private notifications, verified account link, and event registrations. Official surfing tour rankings and source history remain in the UPSA dataset.</p>
+              <button class="admin-reject-button" id="account-delete-open" type="button">Delete my account</button>
+            </section>
+          </section>
+        </section>
+
+        <section class="dashboard-account-panel" id="account-panel-notifications" role="tabpanel" aria-labelledby="account-tab-notifications" data-account-panel="notifications" hidden>
+          <section class="member-editor">
+            <div class="member-account-heading"><span>Notification settings</span><h2>Choose your updates</h2><p>Essential account-security messages cannot be disabled.</p></div>
+            <form class="member-form" id="notification-preferences-form">
+              <label class="member-public-toggle"><input id="notify-events" name="notify_events" type="checkbox"> Event announcements, registration dates, and reminders</label>
+              <label class="member-public-toggle"><input id="notify-rankings" name="notify_rankings" type="checkbox"> Official ranking updates and changes to my ranking</label>
+              <button type="submit">Save notification preferences <span>↗</span></button>
+            </form>
+          </section>
+        </section>
       </section>
     </section>
   </main>
   </div>
+  <dialog class="account-delete-dialog" id="account-delete-dialog" aria-labelledby="account-delete-dialog-title">
+    <form method="dialog" class="account-delete-dialog-content" id="account-delete-form">
+      <h2 id="account-delete-dialog-title">Permanently delete your account?</h2>
+      <p>This cannot be undone. Your member profile, private notifications, profile images, registration documents, verified account connection, and event registrations will be deleted. Your official UPSA tour ranking history will remain in the ranking dataset.</p>
+      <label for="account-delete-confirmation">Type DELETE to confirm</label>
+      <input id="account-delete-confirmation" name="confirmation" type="text" autocomplete="off" required>
+      <div><button id="account-delete-cancel" type="submit" value="cancel">Cancel</button><button class="admin-reject-button" id="account-delete-confirm" type="button" disabled>Delete account permanently</button></div>
+    </form>
+  </dialog>
   <script src="../supabase/config.js"></script>
   <script src="../vendor/xlsx.full.min.js"></script>
   <script src="../rankings-data.js"></script>
+  <script src="../athlete-data.js?v=20261203-1"></script>
   <script type="module" src="../account.js"></script>
 </body>
 </html>

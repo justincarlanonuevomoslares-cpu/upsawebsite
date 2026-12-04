@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Event details and registration for United Philippine Surfing Association events.">
+  <title>UPSA Event</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header inner-header">
+    <a class="brand" href="index.html" aria-label="UPSA home"><img src="https://upsa.ph/wp-content/uploads/2024/10/UPSA_LogoIcon-White.png" alt=""><span><b>UNITED PHILIPPINE</b><small>SURFING ASSOCIATION</small></span></a>
+    <nav class="desktop-nav" aria-label="Main navigation">
+      <a href="index.html">Home</a><a href="events.html" class="active">Events</a><a href="athletes.html">Athletes</a><a href="membership/membership.html">Membership</a><a href="rankings/rankings.html">Rankings</a><a href="news.html">News</a><a href="contact.html">Contact</a>
+    </nav>
+    <a class="partner-link" href="contact.html">Become a partner <span>↗</span></a>
+    <button class="menu-button" aria-label="Open menu" aria-expanded="false"><i></i><i></i></button>
+  </header>
+  <main class="event-detail-page">
+    <p class="event-data-status" id="event-detail-status" role="status" aria-live="polite">Loading event…</p>
+    <article class="event-detail" id="event-detail" hidden>
+      <div class="event-detail-banner" id="event-detail-banner">
+        <img id="event-detail-image" alt="" hidden>
+        <a class="event-detail-back" href="events.html">← All events</a>
+      </div>
+      <section class="event-detail-content">
+        <span class="event-detail-category" id="event-detail-category"></span>
+        <h1 id="event-detail-name"></h1>
+        <p class="event-detail-location" id="event-detail-location"></p>
+        <p class="event-detail-description" id="event-detail-description"></p>
+        <dl class="event-detail-facts" id="event-detail-facts"></dl>
+        <p class="event-registration-status" id="event-registration-status" role="status" aria-live="polite"></p>
+        <button class="event-register-button" id="event-detail-register" type="button">Register</button>
+        <a class="event-verification-link" id="event-verification-link" href="dashboards/athlete.html#account" hidden>Open your dashboard to verify your athlete profile ↗</a>
+        <a class="event-external-link" id="event-detail-external" hidden target="_blank" rel="noopener noreferrer">More event information ↗</a>
+      </section>
+    </article>
+    <section class="event-detail-unavailable" id="event-detail-unavailable" hidden>
+      <h1>Event not found</h1>
+      <p id="event-detail-unavailable-message">This event is unavailable or has not been published.</p>
+      <a href="events.html">Browse events <span>↗</span></a>
+    </section>
+  </main>
+  <footer>
+    <div class="footer-brand"><img src="https://upsa.ph/wp-content/uploads/2020/05/UPSA_Logo1-white-1-183x300.png" alt="UPSA"><p>United Philippine<br>Surfing Association</p></div>
+    <div><span>Explore</span><a href="about/about.html">About us</a><a href="events.html">Events</a><a href="athletes.html">Athletes</a><a href="rankings/rankings.html">Rankings</a></div>
+    <div class="footer-bottom"><span>© 2026 UPSA</span><span>Made for Philippine surfing</span></div>
+  </footer>
+  <script src="supabase/config.js"></script>
+  <script type="module" src="events.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

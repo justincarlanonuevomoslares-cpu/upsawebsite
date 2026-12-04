@@ -1,3 +1,10 @@
+const athleteDataScript = document.currentScript
+  || [...document.scripts].find(script =>
+    new URL(script.src, document.baseURI).pathname.endsWith('/athlete-data.js')
+  );
+const athleteDataScriptUrl = athleteDataScript?.src
+  || new URL('athlete-data.js', document.baseURI).href;
+
 window.upsaAthleteDataReady = window.upsaRankingsReady.then(() => {
   const rankingYears = window.upsaRankings;
   if (!Array.isArray(rankingYears)) {
@@ -18,7 +25,7 @@ window.upsaAthleteDataReady = window.upsaRankingsReady.then(() => {
       profilePhoto: 'https://upsa.ph/wp-content/uploads/2026/09/PHI_ath_Nilbie_Blancada_ath_ph_Jersson_Barboza_ph_00-scaled.jpg'
     }]
   ]);
-  const scriptUrl = document.currentScript ? document.currentScript.src : new URL('athlete-data.js', document.baseURI).href;
+  const scriptUrl = athleteDataScriptUrl;
 
   const normalizeName = name => name.trim().replace(/\s+/g, ' ').normalize('NFC').toLocaleLowerCase();
   const slugify = value => value

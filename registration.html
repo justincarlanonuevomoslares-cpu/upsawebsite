@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Register one verified surfer for a United Philippine Surfing Association event.">
+  <title>Event Registration | UPSA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header inner-header">
+    <a class="brand" href="index.html" aria-label="UPSA home"><img src="https://upsa.ph/wp-content/uploads/2024/10/UPSA_LogoIcon-White.png" alt=""><span><b>UNITED PHILIPPINE</b><small>SURFING ASSOCIATION</small></span></a>
+    <nav class="desktop-nav" aria-label="Main navigation">
+      <a href="index.html">Home</a><a href="events.html" class="active">Events</a><a href="athletes.html">Athletes</a><a href="membership/membership.html">Membership</a><a href="rankings/rankings.html">Rankings</a><a href="news.html">News</a><a href="contact.html">Contact</a>
+    </nav>
+    <a class="partner-link" href="contact.html">Become a partner <span>↗</span></a>
+    <button class="menu-button" aria-label="Open menu" aria-expanded="false"><i></i><i></i></button>
+  </header>
+
+  <main class="registration-page">
+    <section class="registration-hero">
+      <span>UPSA COMPETITION ENTRY</span>
+      <h1>Event Registration</h1>
+      <p>One verified surfer, one event, and one division per registration.</p>
+    </section>
+
+    <section class="registration-content" aria-labelledby="registration-form-title">
+      <p class="event-data-status" id="registration-status" role="status" aria-live="polite">Loading events…</p>
+
+      <section class="registration-setup" id="registration-setup" hidden aria-labelledby="registration-setup-title">
+        <span>SETUP REQUIRED</span>
+        <h2 id="registration-setup-title">Online registration is not active yet</h2>
+        <p>The registration form is ready, but the Supabase database is missing its event-registration table. Entries cannot be saved until the site administrator applies the event registration database migration.</p>
+        <p>After setup, submitted details and age documents are stored privately and available to authorized UPSA administrators.</p>
+        <a class="event-auth-signin" href="events.html">Back to events</a>
+      </section>
+
+      <div class="registration-auth" id="registration-auth" hidden>
+        <h2>Sign in to register</h2>
+        <p>Registration is connected to your UPSA account’s verified athlete profile. One surfer can be registered per account for each event.</p>
+        <div>
+          <a class="event-auth-signin" id="registration-signin" href="membership/signin.html">Sign in</a>
+          <a class="event-auth-signup" id="registration-signup" href="membership/signup.html">Create account</a>
+        </div>
+      </div>
+
+      <div class="registration-auth" id="registration-verify" hidden>
+        <h2>Verify your athlete profile</h2>
+        <p>Event entries are connected to one verified athlete profile. Complete UPSA profile verification before submitting a registration.</p>
+        <a class="event-auth-signin" href="dashboards/athlete.html#account">Open athlete dashboard</a>
+      </div>
+
+      <form class="registration-form" id="registration-form" hidden>
+        <section class="registration-step">
+          <div class="registration-step-heading"><span>01</span><div><h2 id="registration-form-title">Participant details</h2><p>Enter the details for your verified UPSA athlete profile.</p></div></div>
+          <div class="registration-fields">
+            <label>Full name <span>*</span><input name="participant_name" type="text" maxlength="160" autocomplete="name" required></label>
+            <label class="registration-field-wide">Address <span>*</span><input name="participant_address" type="text" maxlength="500" autocomplete="street-address" required></label>
+            <label>Home break<input name="participant_home_break" type="text" maxlength="120" autocomplete="off"></label>
+            <label>Date of birth <span>*</span><input name="participant_birth_date" id="participant-birth-date" type="date" required></label>
+            <p class="registration-age" id="registration-age" aria-live="polite">Age divisions will appear after you enter your date of birth.</p>
+            <label>Gender <span>*</span>
+              <select name="participant_gender" required>
+                <option value="">Select gender</option>
+                <option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option>
+              </select>
+            </label>
+            <label>Contact number <span>*</span><input name="participant_contact_number" type="tel" maxlength="40" autocomplete="tel" required></label>
+            <label>Email address <span>*</span><input name="participant_email" type="email" maxlength="254" autocomplete="email" required></label>
+            <label>Shirt size <span>*</span>
+              <select name="participant_shirt_size" required>
+                <option value="">Select size</option>
+                <option>XS</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>XXL</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="registration-step">
+          <div class="registration-step-heading"><span>02</span><div><h2>Choose event &amp; division</h2><p>Select one event and one eligible category.</p></div></div>
+          <div class="registration-fields">
+            <label class="registration-field-wide">Event <span>*</span>
+              <select name="event_id" id="registration-event" required>
+                <option value="">Select one event</option>
+              </select>
+            </label>
+            <label class="registration-field-wide">Division <span>*</span>
+              <select name="division" id="registration-division" required disabled>
+                <option value="">Enter date of birth first</option>
+              </select>
+            </label>
+          </div>
+          <p class="registration-rule-note">Surfers aged 18 and under may select Junior Boys, Junior Girls, or an Open Longboard division only. Open Shortboard divisions are not available to junior surfers. Masters is for surfers aged 40 and above.</p>
+        </section>
+
+        <section class="registration-step">
+          <div class="registration-step-heading"><span>03</span><div><h2>Required documents</h2><p>Upload readable files. JPG, PNG, or PDF; maximum 5 MB per file.</p></div></div>
+          <div class="registration-fields">
+            <label class="registration-upload registration-field-wide">Valid ID or birth certificate <span>*</span>
+              <input name="age_proof" type="file" accept="image/jpeg,image/png,application/pdf" required>
+              <small>Used only to verify age eligibility for this event.</small>
+            </label>
+            <label class="registration-upload registration-field-wide" id="minor-waiver-field" hidden>Signed minor waiver <span>*</span>
+              <input name="minor_waiver" type="file" accept="image/jpeg,image/png,application/pdf">
+              <small>Required for participants aged 18 and under. Have a parent or legal guardian sign the waiver form supplied by the event organizer.</small>
+            </label>
+          </div>
+        </section>
+
+        <label class="registration-consent"><input name="accepted_terms" type="checkbox" required><span>I confirm that the information provided is accurate and agree to the event rules and waiver of liability. <b>*</b></span></label>
+        <p class="registration-privacy-note">Registration details and documents are private. Only you and authorized UPSA administrators can access them.</p>
+        <button class="event-register-button registration-submit" type="submit">Submit registration</button>
+      </form>
+
+      <section class="registration-complete" id="registration-complete" hidden>
+        <span>REGISTRATION RECEIVED</span>
+        <h2 id="registration-complete-title">You’re registered.</h2>
+        <p id="registration-complete-message"></p>
+        <a class="event-auth-signin" href="events.html">Back to events</a>
+      </section>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-brand"><img src="https://upsa.ph/wp-content/uploads/2020/05/UPSA_Logo1-white-1-183x300.png" alt="UPSA"><p>United Philippine<br>Surfing Association</p></div>
+    <div><span>Explore</span><a href="about/about.html">About us</a><a href="events.html">Events</a><a href="athletes.html">Athletes</a><a href="rankings/rankings.html">Rankings</a></div>
+    <div class="footer-bottom"><span>© 2026 UPSA</span><span>Made for Philippine surfing</span></div>
+  </footer>
+
+  <script src="supabase/config.js"></script>
+  <script type="module" src="registration.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

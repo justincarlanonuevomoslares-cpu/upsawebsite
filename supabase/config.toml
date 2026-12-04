@@ -1,0 +1,2 @@
+[functions.scheduled-event-notifications]
+verify_jwt = false
